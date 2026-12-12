@@ -5,11 +5,15 @@ using InWiki.Core.Chat;
 using InWiki.Core.Documents;
 using InWiki.Core.Ingestion;
 using InWiki.Core.Retrieval;
+using InWiki.Core.Users;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
+using Microsoft.IdentityModel.Tokens;
 using OllamaSharp;
 using Qdrant.Client;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -44,8 +48,53 @@ builder.Services.AddSingleton<RagChatService>();
 builder.Services.AddSingleton<IngestionQueue>();
 builder.Services.AddSingleton<AiStatus>();
 builder.Services.AddSingleton<DocumentService>();
+builder.Services.AddSingleton<UserService>();
 builder.Services.AddHostedService<AiSetupService>();
 builder.Services.AddHostedService<IngestionWorker>();
+
+// Sign-in: the API issues a signed token (JWT) and the Angular app sends it with every request.
+var signingKey = TokenService.LoadKey(settings, dataPath);
+builder.Services.AddSingleton(new TokenService(signingKey, settings));
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
+{
+    o.MapInboundClaims = false;
+    o.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidIssuer = TokenService.Issuer,
+        ValidAudience = TokenService.Audience,
+        IssuerSigningKey = signingKey,
+        ClockSkew = TimeSpan.FromMinutes(1),
+        NameClaimType = TokenService.NameClaim,
+        RoleClaimType = TokenService.RoleClaim,
+    };
+    o.Events = new JwtBearerEvents
+    {
+        // A token stays valid for hours, so check the account still exists with the same role.
+        // This way a deleted user or a changed role takes effect on the next request.
+        OnTokenValidated = async context =>
+        {
+            var users = context.HttpContext.RequestServices.GetRequiredService<UserService>();
+            var id = context.Principal?.FindFirst(TokenService.IdClaim)?.Value;
+            var role = context.Principal?.FindFirst(TokenService.RoleClaim)?.Value;
+            var user = Guid.TryParse(id, out var userId) ? await users.FindAsync(userId, context.HttpContext.RequestAborted) : null;
+            if (user is null || user.Role.ToString() != role)
+            {
+                context.Fail("The account was changed or removed. Please sign in again.");
+            }
+        },
+    };
+});
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(Policies.Owner, p => p.RequireRole(UserRoles.Owners.Select(r => r.ToString())));
+
+// At most 10 sign-in attempts per minute from one address.
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy(Policies.SignInLimit, context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+});
 
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
@@ -62,6 +111,11 @@ using (var scope = app.Services.CreateScope())
 app.UseExceptionHandler();
 app.MapOpenApi();
 
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+
+app.MapAuthEndpoints();
 app.MapDocumentEndpoints();
 app.MapChatEndpoints();
 

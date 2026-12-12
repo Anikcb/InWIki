@@ -26,4 +26,13 @@ public sealed class InWikiOptions
     public float MinScore { get; set; } = 0.5f;
 
     public long MaxUploadBytes { get; set; } = 20 * 1024 * 1024;
+
+    /// <summary>
+    /// Secret for signing sign-in tokens, at least 32 characters. Leave empty to have one
+    /// generated and kept in the data folder (jwt.key).
+    /// </summary>
+    public string JwtKey { get; set; } = "";
+
+    /// <summary>How long a sign-in lasts before the user must sign in again.</summary>
+    public int TokenLifetimeHours { get; set; } = 8;
 }

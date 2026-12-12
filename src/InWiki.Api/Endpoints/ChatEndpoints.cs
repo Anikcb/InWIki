@@ -22,7 +22,8 @@ public static class ChatEndpoints
     {
         app.MapGet("/api/status", async (AiStatus status, DocumentService documents, CancellationToken ct) =>
             new StatusDto(status.IsReady, status.Message, await documents.CountReadyAsync(ct)))
-            .WithTags("Status");
+            .WithTags("Status")
+            .RequireAuthorization();
 
         // Streams the answer as Server-Sent Events:
         //   "sources" once (the chunks found), then many "token" events, then "done" (cited numbers) or "error".
@@ -35,7 +36,8 @@ public static class ChatEndpoints
 
             return TypedResults.ServerSentEvents(StreamAsync(request, rag, logger, ct));
         })
-        .WithTags("Chat");
+        .WithTags("Chat")
+        .RequireAuthorization();
     }
 
     private static async IAsyncEnumerable<SseItem<string>> StreamAsync(
