@@ -48,5 +48,11 @@
         {{ busy() ? 'Please wait…' : mode() === 'setup' ? 'Create account' : 'Sign in' }}
       </button>
     </form>
+
+    @if (mode() === 'signin') {
+      <p class="muted auth-help">
+        Don’t have an account? Accounts are created by your CEO, CTO or HR team. Ask them to add you on the Users page.
+      </p>
+    }
   }
 </div>

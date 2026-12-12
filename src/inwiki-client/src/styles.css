@@ -227,6 +227,7 @@ td a { font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
 .auth-card h1 { font-size: 22px; font-weight: 700; }
 .auth-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .auth-name { font-size: 18px; font-weight: 700; }
+.auth-help { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 4px; }
 
 /* Forms */
 .form { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
