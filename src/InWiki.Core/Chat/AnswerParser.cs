@@ -23,12 +23,14 @@ public static partial class AnswerParser
         for (var l = 0; l < lines.Length; l++)
         {
             if (l > 0) segments.Add(new AnswerSegment(SegmentKind.LineBreak, ""));
+            // Show markdown list items ("* item" or "- item") as bullets.
+            var line = ListMarker().Replace(lines[l], "• ");
             var position = 0;
-            foreach (Match match in Token().Matches(lines[l]))
+            foreach (Match match in Token().Matches(line))
             {
                 if (match.Index > position)
                 {
-                    segments.Add(new AnswerSegment(SegmentKind.Text, lines[l][position..match.Index]));
+                    segments.Add(new AnswerSegment(SegmentKind.Text, line[position..match.Index]));
                 }
 
                 if (match.Groups["bold"].Success)
@@ -37,21 +39,20 @@ public static partial class AnswerParser
                 }
                 else
                 {
-                    // "[1, 3]" cites two sources. Numbers with no matching source stay as text.
-                    foreach (var number in ParseNumbers(match.Groups["cite"].Value))
+                    // "[1, 3]" cites two sources. Small models sometimes cite a source that
+                    // doesn't exist, like [7] of 5; those are dropped rather than shown as dead links.
+                    foreach (var number in ParseNumbers(match.Groups["cite"].Value).Where(n => n >= 1 && n <= sourceCount))
                     {
-                        segments.Add(number >= 1 && number <= sourceCount
-                            ? new AnswerSegment(SegmentKind.Citation, number.ToString(), number)
-                            : new AnswerSegment(SegmentKind.Text, $"[{number}]"));
+                        segments.Add(new AnswerSegment(SegmentKind.Citation, number.ToString(), number));
                     }
                 }
 
                 position = match.Index + match.Length;
             }
 
-            if (position < lines[l].Length)
+            if (position < line.Length)
             {
-                segments.Add(new AnswerSegment(SegmentKind.Text, lines[l][position..]));
+                segments.Add(new AnswerSegment(SegmentKind.Text, line[position..]));
             }
         }
 
@@ -71,4 +72,7 @@ public static partial class AnswerParser
 
     [GeneratedRegex(@"\*\*(?<bold>[^*]+)\*\*|\[(?<cite>\d+(?:\s*,\s*\d+)*)\]")]
     private static partial Regex Token();
+
+    [GeneratedRegex(@"^\s*[*-]\s+")]
+    private static partial Regex ListMarker();
 }

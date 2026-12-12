@@ -14,6 +14,7 @@ public static class PromptBuilder
         - Answer using ONLY the numbered sources you are given. Do not use outside knowledge.
         - After each fact, cite the source it came from with its number in square brackets, like [1] or [2].
         - If the sources do not contain the answer, say you could not find it in the documents. Do not guess.
+        - Start directly with the answer, without an introduction like "Here is the answer".
         - Keep answers short and clear. Use plain sentences or a short list.
         """;
 

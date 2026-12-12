@@ -23,12 +23,22 @@ public class AnswerParserTests
     }
 
     [Fact]
-    public void Ignores_numbers_without_a_source()
+    public void Drops_citations_without_a_source()
     {
-        var segments = AnswerParser.Parse("See [7].", sourceCount: 2);
+        var segments = AnswerParser.Parse("See [7] and [2].", sourceCount: 2);
 
-        Assert.DoesNotContain(segments, s => s.Kind == SegmentKind.Citation);
-        Assert.Contains(segments, s => s.Text == "[7]");
+        Assert.Equal("See  and .", string.Concat(segments.Where(s => s.Kind == SegmentKind.Text).Select(s => s.Text)));
+        Assert.Equal(2, Assert.Single(segments, s => s.Kind == SegmentKind.Citation).CitationNumber);
+    }
+
+    [Fact]
+    public void Turns_list_markers_into_bullets()
+    {
+        var segments = AnswerParser.Parse("* First [1]\n- Second\n**Bold** start", sourceCount: 1);
+
+        Assert.Equal("• First ", segments[0].Text);
+        Assert.Contains(segments, s => s.Text == "• Second");
+        Assert.Contains(segments, s => s.Kind == SegmentKind.Bold && s.Text == "Bold");
     }
 
     [Fact]
