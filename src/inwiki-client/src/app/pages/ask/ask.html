@@ -1,0 +1,107 @@
+<main class="chat">
+  <header class="chat-header">
+    <h1>Ask InWiki</h1>
+    <p>Answers from your company's documents. Click a number to see the source.</p>
+  </header>
+
+  <app-status-banner />
+
+  <div class="messages" #messagesList>
+    @if (messages().length === 0) {
+      <div class="empty">
+        @if (readyDocuments() === 0) {
+          <p>No documents yet. <a routerLink="/documents">Upload your first document</a> to start asking questions.</p>
+        } @else if (readyDocuments() !== null) {
+          <p>Searching {{ readyDocuments() }} {{ readyDocuments() === 1 ? 'document' : 'documents' }}. Try asking:</p>
+          <div class="chips">
+            @for (example of examples; track example) {
+              <button type="button" class="chip" (click)="ask(example)">{{ example }}</button>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    @for (message of messages(); track message.id) {
+      @if (message.fromUser) {
+        <div class="bubble user">{{ message.text }}</div>
+      } @else {
+        <div class="bubble answer" aria-live="polite">
+          @if (message.error) {
+            <p class="error">{{ message.error }}</p>
+          } @else if (message.text.length === 0) {
+            <p class="thinking">Searching your documents…</p>
+          } @else {
+            <p>
+              @for (segment of message.segments; track $index) {
+                @switch (segment.kind) {
+                  @case ('bold') { <strong>{{ segment.text }}</strong> }
+                  @case ('break') { <br /> }
+                  @case ('citation') {
+                    <button type="button" class="cite" [class.active]="isSelected(message, segment.number)"
+                            [attr.aria-label]="'Show source ' + segment.number"
+                            (click)="select(message, segment.number)">{{ segment.number }}</button>
+                  }
+                  @default { {{ segment.text }} }
+                }
+              }
+            </p>
+          }
+        </div>
+      }
+    }
+  </div>
+
+  <form class="composer" (ngSubmit)="ask(question)">
+    <label for="question" class="visually-hidden">Ask a question</label>
+    <input id="question" name="question" [(ngModel)]="question" autocomplete="off" [disabled]="busy()"
+           [placeholder]="messages().length === 0 ? 'Ask anything about your documents…' : 'Ask a follow-up question…'" />
+    <button type="submit" class="primary" [disabled]="busy() || !question.trim()">Ask</button>
+  </form>
+</main>
+
+<aside class="sources" aria-label="Sources">
+  @if (selectedSource(); as source) {
+    <div class="sources-top">
+      <span class="label">Source {{ position() }} of {{ shownSources().length }}</span>
+      <div class="pager">
+        <button type="button" class="icon-button" aria-label="Previous source" [disabled]="position() <= 1" (click)="step(-1)">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"></path></svg>
+        </button>
+        <button type="button" class="icon-button" aria-label="Next source" [disabled]="position() >= shownSources().length" (click)="step(1)">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg>
+        </button>
+      </div>
+    </div>
+    <div>
+      <h2>{{ source.fileName }}</h2>
+      <span class="muted">{{ location(source) }}</span>
+    </div>
+    <blockquote class="excerpt">{{ source.text }}</blockquote>
+    <a class="open-link" [href]="api.fileUrl(source.documentId, source.page)" target="_blank" rel="noopener">
+      Open full document
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M9 7h8v8"></path></svg>
+    </a>
+    @if (shownSources().length > 1) {
+      <div class="also">
+        <span class="label">{{ selectedMessage()!.cited.length > 0 ? 'Also cited' : 'Also related' }}</span>
+        @for (other of shownSources(); track other.number) {
+          @if (other.number !== source.number) {
+            <button type="button" class="source-card" (click)="select(selectedMessage()!, other.number)">
+              <span class="num">{{ other.number }}</span>
+              <span class="source-text">
+                <span class="name">{{ other.fileName }}</span>
+                <span class="muted">{{ location(other) }}</span>
+              </span>
+            </button>
+          }
+        }
+      </div>
+    }
+  } @else {
+    <div class="sources-empty">
+      <span class="label">Sources</span>
+      <p class="muted">When InWiki answers, the passages it used appear here so you can check them.</p>
+    </div>
+  }
+</aside>

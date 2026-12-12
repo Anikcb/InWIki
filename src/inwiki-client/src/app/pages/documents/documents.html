@@ -1,0 +1,58 @@
+<main class="docs">
+  <header class="chat-header">
+    <h1>Documents</h1>
+    <p>InWiki answers questions using these files. Upload PDF, TXT or Markdown files up to 20 MB.</p>
+  </header>
+
+  <app-status-banner />
+
+  <label class="upload" [class.busy]="uploading()">
+    <input #fileInput type="file" multiple accept=".pdf,.txt,.md" class="visually-hidden"
+           [disabled]="uploading()" (change)="upload(fileInput)" />
+    <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M6 10l6-6 6 6"></path><path d="M4 20h16"></path></svg>
+    <span class="upload-title">{{ uploading() ? 'Uploading…' : 'Choose files to upload' }}</span>
+    <span class="muted">PDF, TXT or MD · they're processed in the background</span>
+  </label>
+
+  @for (error of errors(); track error) {
+    <p class="error" role="alert">{{ error }}</p>
+  }
+
+  @if (loaded() && documents().length === 0) {
+    <p class="muted">No documents yet.</p>
+  } @else if (documents().length > 0) {
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th><th>Status</th><th>Chunks</th><th>Size</th><th>Uploaded</th>
+            <th><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (doc of documents(); track doc.id) {
+            <tr>
+              <td><a [href]="api.fileUrl(doc.id)" target="_blank" rel="noopener">{{ doc.fileName }}</a></td>
+              <td>
+                <span class="status" [class]="doc.status.toLowerCase()">{{ doc.status }}</span>
+                @if (doc.error) {
+                  <div class="muted small">{{ doc.error }}</div>
+                }
+              </td>
+              <td>{{ doc.status === 'Ready' ? doc.chunkCount : '–' }}</td>
+              <td>{{ formatSize(doc.sizeBytes) }}</td>
+              <td>{{ doc.uploadedAt | date: 'd MMM y, HH:mm' }}</td>
+              <td class="actions">
+                @if (doc.status === 'Failed') {
+                  <button type="button" class="secondary" (click)="retry(doc.id)">Retry</button>
+                }
+                <button type="button" class="secondary" [disabled]="doc.status === 'Processing'"
+                        [attr.aria-label]="'Delete ' + doc.fileName" (click)="remove(doc.id)">Delete</button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</main>
