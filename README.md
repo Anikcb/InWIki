@@ -9,10 +9,11 @@ Built with an **ASP.NET Core 10 Web API**, an **Angular 22** frontend, **Qdrant*
 ## Features
 
 - **Ask questions in plain language** and get short answers with numbered citations like `[1]`.
-- **Source viewer:** click a citation to see the exact passage, the file and page, and open the original document.
+- **Source viewer:** click a citation to see the exact passage, the file and page. Owners can also open the original document.
 - **No guessing:** if nothing relevant is found, InWiki says so instead of making up an answer.
 - **Follow-up questions:** the conversation history is used, so "and for part-time staff?" works.
 - **Streaming answers** that appear word by word, sent from the API as Server-Sent Events.
+- **Sign-in with roles:** CEO, CTO and HR are owners: they upload documents and manage user accounts. Employees can only ask questions. They see the cited passages but not the Documents page or whole files.
 - **Document management:** upload PDF, TXT and Markdown files, follow their processing status, retry failures and delete documents.
 - **Background ingestion:** uploads return immediately while a worker chunks and embeds them.
 - **One-command setup** with Docker Compose. The AI models download automatically on first start.
@@ -47,10 +48,11 @@ flowchart LR
 |---|---|
 | Frontend | Angular 22 (standalone components, signals, lazy-loaded routes) |
 | Backend | ASP.NET Core 10 minimal Web API, Server-Sent Events, OpenAPI, background services, `System.Threading.Channels` |
+| Auth | JWT bearer tokens, role-based authorization policies, ASP.NET Core Identity password hashing, rate-limited sign-in |
 | AI abstractions | `Microsoft.Extensions.AI` (`IChatClient`, `IEmbeddingGenerator`) |
 | LLM and embeddings | Ollama running `llama3.2` and `nomic-embed-text` |
 | Vector database | Qdrant (cosine similarity, payload index) |
-| Metadata | EF Core with SQLite |
+| Metadata | EF Core with SQLite and migrations |
 | PDF text extraction | PdfPig |
 | Tests | xUnit (backend), Vitest (frontend) |
 | Deployment | Docker and Docker Compose |
@@ -99,22 +101,37 @@ Open **http://localhost:4200**.
 
 ### Try it
 
-1. Go to **Documents** and upload a PDF, such as an employee handbook.
-2. Wait until its status is **Ready**.
-3. Go to **Ask** and ask a question about it. Click the numbers in the answer to see the sources.
+1. On the first visit, InWiki asks you to **create the first account**. It becomes the CEO account.
+2. Go to **Users** (owners only) and add people with a role: CEO, CTO, HR or Employee. Give them their password.
+3. Go to **Documents** and upload a PDF, such as an employee handbook.
+4. Wait until its status is **Ready**.
+5. Go to **Ask** and ask a question about it. Click the numbers in the answer to see the sources.
+6. Sign in as an employee: they see only **Ask** and their account page.
 
 The Qdrant dashboard at http://localhost:6333/dashboard shows the stored chunks.
 
 ## API
 
+All routes except sign-in need a token in the `Authorization: Bearer …` header. **Owner** means CEO, CTO or HR.
+
 | Method | Route | What it does |
 |---|---|---|
+| `GET` | `/api/auth/setup` | Whether the first account still has to be created (no sign-in needed) |
+| `POST` | `/api/auth/setup` | Create the first account as CEO. Only works while there are no users |
+| `POST` | `/api/auth/login` | Sign in with email and password. Returns a token (valid for 8 hours) and the user |
+| `GET` | `/api/auth/me` | The signed-in user |
+| `POST` | `/api/auth/password` | Change your own password |
+| `GET` | `/api/users` | **Owner:** list users |
+| `POST` | `/api/users` | **Owner:** add a user with a role and password |
+| `PUT` | `/api/users/{id}/role` | **Owner:** change someone's role (not your own) |
+| `POST` | `/api/users/{id}/password` | **Owner:** set a new password for someone |
+| `DELETE` | `/api/users/{id}` | **Owner:** remove a user (not yourself) |
 | `GET` | `/api/status` | Whether the AI models are ready, and how many documents are ready |
-| `GET` | `/api/documents` | List documents and their processing status |
-| `POST` | `/api/documents` | Upload files (multipart form, field `files`) |
-| `POST` | `/api/documents/{id}/retry` | Process a failed document again |
-| `DELETE` | `/api/documents/{id}` | Delete a document, its file and its vectors |
-| `GET` | `/api/documents/{id}/file` | Open the original file |
+| `GET` | `/api/documents` | **Owner:** list documents and their processing status |
+| `POST` | `/api/documents` | **Owner:** upload files (multipart form, field `files`) |
+| `POST` | `/api/documents/{id}/retry` | **Owner:** process a failed document again |
+| `DELETE` | `/api/documents/{id}` | **Owner:** delete a document, its file and its vectors |
+| `GET` | `/api/documents/{id}/file` | **Owner:** open the original file |
 | `POST` | `/api/chat` | Ask a question. Streams Server-Sent Events: `sources`, then `token`s, then `done` (cited numbers) or `error` |
 
 The OpenAPI description is at `/openapi/v1.json`.
@@ -132,23 +149,26 @@ Settings are in `src/InWiki.Api/appsettings.json`. Any of them can be overridden
 | `ChunkSize` / `ChunkOverlap` | `1000` / `200` | Chunk length and overlap, in characters |
 | `TopK` | `5` | Chunks sent to the model per question |
 | `MinScore` | `0.5` | Minimum cosine similarity for a chunk to count |
-| `DataPath` | `data` | Folder for uploaded files and the SQLite database |
+| `DataPath` | `data` | Folder for uploaded files, the SQLite database and keys |
+| `JwtKey` | empty | Secret for signing tokens (32+ characters). If empty, a random key is created once in `DataPath/jwt.key` |
+| `TokenLifetimeHours` | `8` | How long a sign-in lasts |
 
 ## Project structure
 
 ```
 src/
   InWiki.Core/          RAG logic, independent of the UI
-    Documents/          Document entity, EF Core context, file storage
+    Documents/          Document entity, EF Core context and migrations, file storage
+    Users/              User entity and roles
     Ingestion/          Text extraction, chunking, ingestion pipeline
     Retrieval/          Embeddings and the Qdrant vector store
     Chat/               Prompt building, answer parsing, RAG chat service
   InWiki.Api/           ASP.NET Core Web API
-    Endpoints/          Document, chat and status endpoints
-    Services/           Background ingestion worker, model setup, document service
+    Endpoints/          Auth, user, document, chat and status endpoints
+    Services/           Users and tokens, background ingestion worker, model setup, document service
   inwiki-client/        Angular frontend
-    src/app/core/       API and streaming chat services, citation parser
-    src/app/pages/      Ask page and Documents page
+    src/app/core/       API, auth (service, interceptor, guards), streaming chat, citation parser
+    src/app/pages/      Sign-in, Ask, Documents, Users and Account pages
 tests/
   InWiki.Tests/         Unit tests for chunking, prompts and citation parsing
 ```
@@ -165,7 +185,8 @@ cd src/inwiki-client && npm test -- --watch=false
 
 ## Roadmap
 
-- [ ] Sign-in with roles, and documents visible only to certain departments (filtered at the vector search)
+- [x] Sign-in with roles (CEO, CTO, HR, Employee)
+- [ ] Documents visible only to certain departments (filtered at the vector search)
 - [ ] Insights dashboard: most-asked questions and questions InWiki couldn't answer
 - [ ] Answer feedback (helpful / not helpful)
 - [ ] Hybrid search (keywords plus vectors) and re-ranking
