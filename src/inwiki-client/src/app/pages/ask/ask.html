@@ -10,10 +10,10 @@
     @if (messages().length === 0) {
       <div class="empty">
         @if (readyDocuments() === 0) {
-          @if (auth.isOwner()) {
+          @if (auth.canManageDocuments()) {
             <p>No documents yet. <a routerLink="/documents">Upload your first document</a> to start asking questions.</p>
           } @else {
-            <p>No documents yet. Your CEO, CTO or HR team will add company documents soon.</p>
+            <p>No documents yet. Your InWiki editors will add company documents soon.</p>
           }
         } @else if (readyDocuments() !== null) {
           <p>Searching {{ readyDocuments() }} {{ readyDocuments() === 1 ? 'document' : 'documents' }}. Try asking:</p>
@@ -82,8 +82,8 @@
       <span class="muted">{{ location(source) }}</span>
     </div>
     <blockquote class="excerpt">{{ source.text }}</blockquote>
-    <!-- Only owners can open whole documents. Employees see just the cited passage. -->
-    @if (auth.isOwner()) {
+    <!-- Only editors and admins can open whole documents. Members see just the cited passage. -->
+    @if (auth.canManageDocuments()) {
       <button type="button" class="open-link" (click)="openSource(source)">
         Open full document
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M9 7h8v8"></path></svg>

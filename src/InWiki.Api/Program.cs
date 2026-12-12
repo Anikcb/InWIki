@@ -85,7 +85,11 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     };
 });
 builder.Services.AddAuthorizationBuilder()
-    .AddPolicy(Policies.Owner, p => p.RequireRole(UserRoles.Owners.Select(r => r.ToString())));
+    .AddPolicy(Policies.ManageDocuments, p => p.RequireAssertion(c => HasRole(c.User, UserRoles.CanManageDocuments)))
+    .AddPolicy(Policies.ManageUsers, p => p.RequireAssertion(c => HasRole(c.User, UserRoles.CanManageUsers)));
+
+static bool HasRole(System.Security.Claims.ClaimsPrincipal user, Func<UserRole, bool> allowed) =>
+    Enum.TryParse<UserRole>(user.FindFirst(TokenService.RoleClaim)?.Value, out var role) && allowed(role);
 
 // At most 10 sign-in attempts per minute from one address.
 builder.Services.AddRateLimiter(o =>

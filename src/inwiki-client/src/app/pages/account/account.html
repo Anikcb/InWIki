@@ -9,13 +9,18 @@
       <dl class="details">
         <dt>Name</dt><dd>{{ user.name }}</dd>
         <dt>Email</dt><dd>{{ user.email }}</dd>
-        <dt>Role</dt><dd><span class="role" [class.owner]="user.isOwner">{{ role() }}</span></dd>
+        @if (user.jobTitle) {
+          <dt>Job title</dt><dd>{{ user.jobTitle }}</dd>
+        }
+        <dt>Role</dt><dd><span class="role" [class]="user.role.toLowerCase()">{{ role() }}</span></dd>
       </dl>
       <p class="muted">
-        @if (user.isOwner) {
-          As {{ role() }} you can upload documents and manage user accounts.
+        @if (user.canManageUsers) {
+          As an Admin you can ask questions, manage documents, and add people and change their roles.
+        } @else if (user.canManageDocuments) {
+          As an Editor you can ask questions and upload and manage documents.
         } @else {
-          You can ask InWiki questions about company documents. Ask your CEO, CTO or HR team if you need a different role.
+          As a Member you can ask InWiki questions about company documents. Ask your InWiki admin if you need more access.
         }
       </p>
       <div>

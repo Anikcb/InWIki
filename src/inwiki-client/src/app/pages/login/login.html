@@ -9,7 +9,7 @@
   } @else {
     @if (mode() === 'setup') {
       <h1>Set up InWiki</h1>
-      <p class="muted">Create the first account. It will be the CEO account, which can add documents and invite everyone else.</p>
+      <p class="muted">Create the first account. It will be the Admin account, which can add documents and everyone else’s accounts.</p>
     } @else {
       <h1>Sign in</h1>
       <p class="muted">Use the email and password your company gave you.</p>
@@ -20,6 +20,10 @@
         <label class="field">
           <span>Your name</span>
           <input name="name" [(ngModel)]="name" autocomplete="name" required maxlength="100" />
+        </label>
+        <label class="field">
+          <span>Job title <span class="muted">(optional)</span></span>
+          <input name="jobTitle" [(ngModel)]="jobTitle" autocomplete="organization-title" maxlength="100" placeholder="For example CEO or IT Manager" />
         </label>
       }
       <label class="field">
@@ -51,7 +55,7 @@
 
     @if (mode() === 'signin') {
       <p class="muted auth-help">
-        Don’t have an account? Accounts are created by your CEO, CTO or HR team. Ask them to add you on the Users page.
+        Don’t have an account? Accounts are created by your company’s InWiki admin. Ask them to add you.
       </p>
     }
   }

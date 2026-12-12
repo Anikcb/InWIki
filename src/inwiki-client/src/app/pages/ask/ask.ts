@@ -165,7 +165,7 @@ export class Ask implements OnInit, OnDestroy {
     });
   }
 
-  /** Owners can open the original file at the cited page. */
+  /** Editors and admins can open the original file at the cited page. */
   protected async openSource(source: Source): Promise<void> {
     try {
       await this.api.openFile(source.documentId, source.fileName, source.page);

@@ -4,22 +4,40 @@ using InWiki.Core.Users;
 
 namespace InWiki.Api.Endpoints;
 
-public sealed record UserDto(Guid Id, string Name, string Email, string Role, bool IsOwner, DateTime CreatedAt)
+public sealed record UserDto(
+    Guid Id,
+    string Name,
+    string Email,
+    string? JobTitle,
+    string Role,
+    bool CanManageDocuments,
+    bool CanManageUsers,
+    DateTime CreatedAt)
 {
-    public static UserDto From(User u) =>
-        new(u.Id, u.Name, u.Email, u.Role.ToString(), UserRoles.IsOwner(u.Role), DateTime.SpecifyKind(u.CreatedAt, DateTimeKind.Utc));
+    public static UserDto From(User u) => new(
+        u.Id,
+        u.Name,
+        u.Email,
+        u.JobTitle,
+        u.Role.ToString(),
+        UserRoles.CanManageDocuments(u.Role),
+        UserRoles.CanManageUsers(u.Role),
+        DateTime.SpecifyKind(u.CreatedAt, DateTimeKind.Utc));
 }
 
 public sealed record LoginRequest(string Email, string Password);
-public sealed record SetupRequest(string Name, string Email, string Password);
+public sealed record SetupRequest(string Name, string? JobTitle, string Email, string Password);
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 public sealed record LoginResponse(string Token, DateTime ExpiresAt, UserDto User);
 public sealed record SetupStatus(bool SetupRequired);
 
 public static class Policies
 {
-    /// <summary>CEO, CTO and HR: may manage documents and users.</summary>
-    public const string Owner = "Owner";
+    /// <summary>Editors and admins: may upload and manage documents.</summary>
+    public const string ManageDocuments = "ManageDocuments";
+
+    /// <summary>Admins: may manage user accounts and roles.</summary>
+    public const string ManageUsers = "ManageUsers";
 
     /// <summary>Rate limit for sign-in attempts, to slow down password guessing.</summary>
     public const string SignInLimit = "sign-in";
@@ -37,13 +55,13 @@ public static class AuthEndpoints
     {
         var group = app.MapGroup("/api/auth").WithTags("Auth");
 
-        // The very first visitor creates the CEO account. After that, owners add everyone else.
+        // The first account is created here, as Admin. After that, admins add everyone else.
         group.MapGet("/setup", async (UserService users, CancellationToken ct) =>
             new SetupStatus(!await users.AnyUsersAsync(ct)));
 
         group.MapPost("/setup", async (SetupRequest request, UserService users, TokenService tokens, CancellationToken ct) =>
         {
-            var result = await users.SetUpFirstOwnerAsync(request.Name, request.Email, request.Password, ct);
+            var result = await users.SetUpFirstAdminAsync(request.Name, request.JobTitle, request.Email, request.Password, ct);
             return result.User is null ? Problem(result.Error!) : Results.Ok(SignedIn(result.User, tokens));
         })
         .RequireRateLimiting(Policies.SignInLimit);

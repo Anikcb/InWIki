@@ -62,14 +62,14 @@ public sealed class UserService(IDbContextFactory<InWikiDbContext> dbFactory)
         return user;
     }
 
-    /// <summary>Creates the first account (as CEO). Only works while there are no users at all.</summary>
-    public async Task<UserResult> SetUpFirstOwnerAsync(string name, string email, string password, CancellationToken ct)
+    /// <summary>Creates the first account, as Admin. Only works while there are no users at all.</summary>
+    public async Task<UserResult> SetUpFirstAdminAsync(string name, string? jobTitle, string email, string password, CancellationToken ct)
     {
         await setupLock.WaitAsync(ct);
         try
         {
             if (await AnyUsersAsync(ct)) return UserResult.Fail("InWiki is already set up. Please sign in.");
-            return await CreateAsync(name, email, UserRole.Ceo, password, ct);
+            return await CreateAsync(name, jobTitle, email, UserRole.Admin, password, ct);
         }
         finally
         {
@@ -77,11 +77,12 @@ public sealed class UserService(IDbContextFactory<InWikiDbContext> dbFactory)
         }
     }
 
-    public async Task<UserResult> CreateAsync(string name, string email, UserRole role, string password, CancellationToken ct)
+    public async Task<UserResult> CreateAsync(string name, string? jobTitle, string email, UserRole role, string password, CancellationToken ct)
     {
         name = name?.Trim() ?? "";
         email = User.NormalizeEmail(email ?? "");
         if (name.Length is 0 or > 100) return UserResult.Fail("Enter a name of up to 100 characters.");
+        if (!TryCleanJobTitle(jobTitle, out var title)) return UserResult.Fail(JobTitleTooLong);
         if (!IsValidEmail(email)) return UserResult.Fail("Enter a valid email address.");
         if (PasswordProblem(password) is { } problem) return UserResult.Fail(problem);
 
@@ -89,23 +90,28 @@ public sealed class UserService(IDbContextFactory<InWikiDbContext> dbFactory)
         if (await db.Users.AnyAsync(u => u.Email == email, ct))
             return UserResult.Fail("A user with this email already exists.");
 
-        var user = new User { Name = name, Email = email, Role = role };
+        var user = new User { Name = name, JobTitle = title, Email = email, Role = role };
         user.PasswordHash = hasher.HashPassword(user, password);
         db.Users.Add(user);
         await db.SaveChangesAsync(ct);
         return new UserResult(user, null);
     }
 
-    /// <summary>Changes another user's role. Nobody can change their own role, so an owner always remains.</summary>
-    public async Task<UserResult> ChangeRoleAsync(Guid id, UserRole role, Guid actingUserId, CancellationToken ct)
+    /// <summary>
+    /// Changes a user's role and job title. Admins can't change their own role, so there is always
+    /// at least one admin (only admins can manage users).
+    /// </summary>
+    public async Task<UserResult> UpdateAsync(Guid id, UserRole role, string? jobTitle, Guid actingUserId, CancellationToken ct)
     {
-        if (id == actingUserId) return UserResult.Fail("You can't change your own role.");
+        if (!TryCleanJobTitle(jobTitle, out var title)) return UserResult.Fail(JobTitleTooLong);
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
         if (user is null) return UserResult.Fail("User not found.");
+        if (id == actingUserId && role != user.Role) return UserResult.Fail("You can't change your own role.");
 
         user.Role = role;
+        user.JobTitle = title;
         await db.SaveChangesAsync(ct);
         return new UserResult(user, null);
     }
@@ -139,7 +145,7 @@ public sealed class UserService(IDbContextFactory<InWikiDbContext> dbFactory)
         return new UserResult(user, null);
     }
 
-    /// <summary>Deletes another user. Nobody can delete themselves, so an owner always remains.</summary>
+    /// <summary>Deletes another user. Admins can't delete themselves, so an admin always remains.</summary>
     public async Task<string?> DeleteAsync(Guid id, Guid actingUserId, CancellationToken ct)
     {
         if (id == actingUserId) return "You can't delete your own account.";
@@ -147,6 +153,14 @@ public sealed class UserService(IDbContextFactory<InWikiDbContext> dbFactory)
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var deleted = await db.Users.Where(u => u.Id == id).ExecuteDeleteAsync(ct);
         return deleted == 0 ? "User not found." : null;
+    }
+
+    private const string JobTitleTooLong = "Enter a job title of up to 100 characters.";
+
+    private static bool TryCleanJobTitle(string? jobTitle, out string? cleaned)
+    {
+        cleaned = string.IsNullOrWhiteSpace(jobTitle) ? null : jobTitle.Trim();
+        return cleaned is null || cleaned.Length <= 100;
     }
 
     private static string? PasswordProblem(string? password) =>

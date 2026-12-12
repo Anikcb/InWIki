@@ -45,23 +45,36 @@ export type ChatEvent =
   | { type: 'done'; data: number[] }
   | { type: 'error'; data: string };
 
-export type UserRole = 'Ceo' | 'Cto' | 'Hr' | 'Employee';
+/** What someone may do. Separate from their job title: a CEO can be a Member. */
+export type UserRole = 'Member' | 'Editor' | 'Admin';
 
-export const ROLES: UserRole[] = ['Ceo', 'Cto', 'Hr', 'Employee'];
+export const ROLES: UserRole[] = ['Member', 'Editor', 'Admin'];
 
-const ROLE_LABELS: Record<UserRole, string> = { Ceo: 'CEO', Cto: 'CTO', Hr: 'HR', Employee: 'Employee' };
+const ROLE_DESCRIPTIONS: Record<UserRole, string> = {
+  Member: 'Asks questions',
+  Editor: 'Also uploads and manages documents',
+  Admin: 'Also manages users and roles',
+};
 
 export function roleLabel(role: UserRole): string {
-  return ROLE_LABELS[role] ?? role;
+  return role;
+}
+
+export function roleDescription(role: UserRole): string {
+  return ROLE_DESCRIPTIONS[role] ?? '';
 }
 
 export interface User {
   id: string;
   name: string;
   email: string;
+  /** Optional, for display only, like "CEO" or "HR Manager". */
+  jobTitle: string | null;
   role: UserRole;
-  /** CEO, CTO and HR: may manage documents and users. */
-  isOwner: boolean;
+  /** Editors and admins. */
+  canManageDocuments: boolean;
+  /** Admins. */
+  canManageUsers: boolean;
   createdAt: string;
 }
 

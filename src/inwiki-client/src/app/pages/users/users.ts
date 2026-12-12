@@ -3,9 +3,9 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { AuthService, errorMessage } from '../../core/auth.service';
-import { roleLabel, ROLES, User, UserRole } from '../../core/models';
+import { roleDescription, ROLES, User, UserRole } from '../../core/models';
 
-/** Owners (CEO, CTO, HR) add people, change their role, reset passwords and remove accounts. */
+/** Admins add people, set their role and job title, reset passwords and remove accounts. */
 @Component({
   selector: 'app-users',
   imports: [DatePipe, FormsModule],
@@ -17,7 +17,7 @@ export class Users implements OnInit {
   protected readonly auth = inject(AuthService);
 
   protected readonly roles = ROLES;
-  protected readonly roleLabel = roleLabel;
+  protected readonly roleDescription = roleDescription;
 
   protected readonly users = signal<User[]>([]);
   protected readonly loaded = signal(false);
@@ -26,8 +26,9 @@ export class Users implements OnInit {
   protected readonly message = signal<{ text: string; error: boolean } | null>(null);
 
   protected name = '';
+  protected jobTitle = '';
   protected email = '';
-  protected role: UserRole = 'Employee';
+  protected role: UserRole = 'Member';
   protected password = '';
 
   async ngOnInit(): Promise<void> {
@@ -43,10 +44,16 @@ export class Users implements OnInit {
     this.formError.set(null);
     this.message.set(null);
     try {
-      const user = await this.api.createUser({ name: this.name, email: this.email, role: this.role, password: this.password });
-      this.show(`Added ${user.name} as ${roleLabel(user.role)}. Share the password with them so they can sign in.`);
-      this.name = this.email = this.password = '';
-      this.role = 'Employee';
+      const user = await this.api.createUser({
+        name: this.name,
+        jobTitle: this.jobTitle,
+        email: this.email,
+        role: this.role,
+        password: this.password,
+      });
+      this.show(`Added ${user.name} as ${user.role}. Share the password with them so they can sign in.`);
+      this.name = this.jobTitle = this.email = this.password = '';
+      this.role = 'Member';
       await this.load();
     } catch (err) {
       this.formError.set(errorMessage(err));
@@ -57,13 +64,15 @@ export class Users implements OnInit {
 
   protected async changeRole(user: User, role: UserRole): Promise<void> {
     if (role === user.role) return;
-    try {
-      await this.api.changeRole(user.id, role);
-      this.show(`${user.name} is now ${roleLabel(role)}.`);
-    } catch (err) {
-      this.show(errorMessage(err), true);
-    }
-    await this.load();
+    await this.save(user, { role, jobTitle: user.jobTitle }, `${user.name} is now ${role}.`);
+  }
+
+  protected async changeJobTitle(user: User, value: string): Promise<void> {
+    const jobTitle = value.trim() || null;
+    if (jobTitle === user.jobTitle) return;
+    await this.save(user, { role: user.role, jobTitle }, `Saved ${user.name}'s job title.`);
+    // If you changed your own job title, show it in the menu too.
+    if (this.isMe(user)) await this.auth.refreshUser();
   }
 
   protected async resetPassword(user: User): Promise<void> {
@@ -82,6 +91,16 @@ export class Users implements OnInit {
     try {
       await this.api.deleteUser(user.id);
       this.show(`${user.name} was removed.`);
+    } catch (err) {
+      this.show(errorMessage(err), true);
+    }
+    await this.load();
+  }
+
+  private async save(user: User, changes: { role: UserRole; jobTitle: string | null }, success: string): Promise<void> {
+    try {
+      await this.api.updateUser(user.id, changes);
+      this.show(success);
     } catch (err) {
       this.show(errorMessage(err), true);
     }

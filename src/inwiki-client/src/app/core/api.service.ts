@@ -56,18 +56,18 @@ export class ApiService {
     }
   }
 
-  // User accounts (owners only).
+  // User accounts (admins only).
 
   getUsers(): Promise<User[]> {
     return firstValueFrom(this.http.get<User[]>('/api/users'));
   }
 
-  createUser(user: { name: string; email: string; role: UserRole; password: string }): Promise<User> {
+  createUser(user: { name: string; jobTitle: string; email: string; role: UserRole; password: string }): Promise<User> {
     return firstValueFrom(this.http.post<User>('/api/users', user));
   }
 
-  changeRole(id: string, role: UserRole): Promise<User> {
-    return firstValueFrom(this.http.put<User>(`/api/users/${id}/role`, { role }));
+  updateUser(id: string, changes: { role: UserRole; jobTitle: string | null }): Promise<User> {
+    return firstValueFrom(this.http.put<User>(`/api/users/${id}`, changes));
   }
 
   resetPassword(id: string, newPassword: string): Promise<void> {

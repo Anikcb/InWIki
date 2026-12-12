@@ -30,8 +30,8 @@ public static class DocumentEndpoints
 {
     public static void MapDocumentEndpoints(this IEndpointRouteBuilder app)
     {
-        // Only owners (CEO, CTO, HR) can see, upload or open documents.
-        var group = app.MapGroup("/api/documents").WithTags("Documents").RequireAuthorization(Policies.Owner);
+        // Only editors and admins can see, upload or open documents. Members only ask questions.
+        var group = app.MapGroup("/api/documents").WithTags("Documents").RequireAuthorization(Policies.ManageDocuments);
 
         group.MapGet("/", async (DocumentService documents, CancellationToken ct) =>
             (await documents.ListAsync(ct)).Select(DocumentDto.From));

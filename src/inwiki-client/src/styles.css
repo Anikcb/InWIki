@@ -257,7 +257,8 @@ button.open-link:hover { text-decoration: underline; }
 .details dt { color: var(--muted); }
 .details dd { margin: 0; overflow-wrap: anywhere; }
 .role { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; background: #F5F5F4; color: #44403C; }
-.role.owner { background: var(--tint); color: var(--accent-text); }
+.role.admin { background: var(--tint); color: var(--accent-text); }
+.role.editor { background: #DCFCE7; color: #166534; }
 
 /* Users page */
 .card.wide { max-width: none; }
@@ -268,6 +269,16 @@ button.open-link:hover { text-decoration: underline; }
   font: inherit; font-size: 13px; background: var(--surface); color: var(--text);
 }
 td.email { overflow-wrap: anywhere; }
+.users-table td { vertical-align: middle; }
+.actions .secondary { white-space: nowrap; }
+.role-guide { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: var(--muted); }
+.role-guide .role { margin-right: 4px; }
+.inline-input {
+  width: 100%; min-width: 120px; height: 34px; border: 1px solid transparent; border-radius: 8px;
+  padding: 0 8px; font: inherit; font-size: 14px; background: transparent; color: var(--text);
+}
+.inline-input:hover { border-color: var(--border-strong); }
+.inline-input:focus { outline: none; border-color: var(--accent); background: var(--surface); }
 
 /* Phones and narrow windows: stack the panels */
 @media (max-width: 900px) {

@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { ownerGuard, signedInGuard, signedOutGuard } from './core/auth.guards';
+import { documentsGuard, signedInGuard, signedOutGuard, usersGuard } from './core/auth.guards';
 
 export const routes: Routes = [
   {
@@ -15,15 +15,15 @@ export const routes: Routes = [
     title: 'Ask · InWiki',
   },
   {
-    // Only CEO, CTO and HR manage documents. Employees only ask questions.
+    // Editors and admins manage documents. Members only ask questions.
     path: 'documents',
-    canActivate: [ownerGuard],
+    canActivate: [documentsGuard],
     loadComponent: () => import('./pages/documents/documents').then((m) => m.Documents),
     title: 'Documents · InWiki',
   },
   {
     path: 'users',
-    canActivate: [ownerGuard],
+    canActivate: [usersGuard],
     loadComponent: () => import('./pages/users/users').then((m) => m.Users),
     title: 'Users · InWiki',
   },

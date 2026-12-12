@@ -1,7 +1,6 @@
 import { Component, computed, effect, inject, untracked } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from './core/auth.service';
-import { roleLabel } from './core/models';
 import { StatusService } from './core/status.service';
 
 @Component({
@@ -20,7 +19,7 @@ export class App {
 
   protected readonly accountLabel = computed(() => {
     const user = this.auth.user();
-    return user ? `${user.name} (${roleLabel(user.role)})` : '';
+    return user ? `${user.name} (${user.jobTitle ? `${user.jobTitle}, ` : ''}${user.role})` : '';
   });
 
   constructor() {

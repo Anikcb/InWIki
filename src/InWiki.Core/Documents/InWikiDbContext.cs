@@ -20,6 +20,7 @@ public sealed class InWikiDbContext(DbContextOptions<InWikiDbContext> options) :
         var user = modelBuilder.Entity<User>();
         user.Property(u => u.Name).HasMaxLength(100);
         user.Property(u => u.Email).HasMaxLength(256);
+        user.Property(u => u.JobTitle).HasMaxLength(100);
         user.Property(u => u.Role).HasConversion<string>().HasMaxLength(20);
         user.HasIndex(u => u.Email).IsUnique();
     }

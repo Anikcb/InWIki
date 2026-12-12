@@ -22,7 +22,8 @@ export class AuthService {
 
   readonly user = computed(() => this.session()?.user ?? null);
   readonly signedIn = computed(() => this.session() !== null);
-  readonly isOwner = computed(() => this.user()?.isOwner ?? false);
+  readonly canManageDocuments = computed(() => this.user()?.canManageDocuments ?? false);
+  readonly canManageUsers = computed(() => this.user()?.canManageUsers ?? false);
   readonly token = computed(() => this.session()?.token ?? null);
 
   constructor() {
@@ -34,8 +35,8 @@ export class AuthService {
     return result.setupRequired;
   }
 
-  async setUp(name: string, email: string, password: string): Promise<void> {
-    this.start(await firstValueFrom(this.http.post<LoginResponse>('/api/auth/setup', { name, email, password })));
+  async setUp(name: string, jobTitle: string, email: string, password: string): Promise<void> {
+    this.start(await firstValueFrom(this.http.post<LoginResponse>('/api/auth/setup', { name, jobTitle, email, password })));
   }
 
   async signIn(email: string, password: string): Promise<void> {
