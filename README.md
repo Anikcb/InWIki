@@ -23,6 +23,8 @@ Built with an **ASP.NET Core 10 Web API**, an **Angular 22** frontend, **Qdrant*
 
   A job title such as "CEO" or "HR Manager" is only a label, so a CEO can be a Member.
 - **Secure first-time setup:** the first Admin can only be created with a one-time setup code from the server log, so nobody else can claim a fresh installation.
+- **Email invitations:** an Admin invites people by email, and they choose their own password, so nobody else ever knows it. Without a mail server, the Admin gets the invitation link to pass on.
+- **Forgot password:** people get a reset link by email. Links work once, expire (7 days for invitations, 1 hour for resets), and only their hash is stored. A new password signs out the account's other sessions.
 - **Document management:** upload PDF, TXT and Markdown files, follow their processing status, retry failures and delete documents.
 - **Background ingestion:** uploads return immediately while a worker chunks and embeds them.
 - **One-command setup** with Docker Compose. The AI models download automatically on first start.
@@ -116,10 +118,27 @@ npm start
 
 Open **http://localhost:4200**. The setup code is printed in the API's terminal.
 
+### Email (invitations and "forgot password")
+
+InWiki sends email through your company's mail server (any SMTP server, such as Microsoft 365, Google Workspace, Amazon SES or your own). With Docker, create a `.env` file next to `docker-compose.yml` (it is ignored by git, so passwords stay out of the repository):
+
+```bash
+INWIKI_PUBLIC_URL=https://wiki.example.com
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_USERNAME=inwiki@example.com
+SMTP_PASSWORD=your-app-password
+SMTP_FROM=InWiki <inwiki@example.com>
+```
+
+Then run `docker compose up -d`. `INWIKI_PUBLIC_URL` must be the address people use to open InWiki, because the links in emails point there.
+
+Without a mail server InWiki still works: inviting someone shows a link to copy and send them yourself, and "forgot password" links are written to the server log (`docker compose logs web | grep "reset link"`). An Admin can also set a password on the Users page.
+
 ### Try it
 
 1. On the first visit, enter the **setup code** and create the first account. It becomes an **Admin**.
-2. Go to **Users** and add people with a job title and a role: Member, Editor or Admin. Give them their password.
+2. Go to **Users** and invite people with a job title and a role: Member, Editor or Admin. They get an email (or you send them the link) to choose their password.
 3. Go to **Documents** and upload a PDF, such as an employee handbook.
 4. Wait until its status is **Ready**.
 5. Go to **Ask** and ask a question about it. Click the numbers in the answer to see the sources.
@@ -137,9 +156,14 @@ All routes except sign-in need a token in the `Authorization: Bearer …` header
 | `POST` | `/api/auth/setup` | Create the first account as Admin. Needs the one-time setup code, and only works while there are no users |
 | `POST` | `/api/auth/login` | Sign in with email and password. Returns a token (valid for 8 hours) and the user |
 | `GET` | `/api/auth/me` | The signed-in user |
-| `POST` | `/api/auth/password` | Change your own password |
+| `POST` | `/api/auth/password` | Change your own password. Returns a new token; other sessions are signed out |
+| `POST` | `/api/auth/forgot-password` | Email a reset link. Always answers 204, whether or not the email has an account |
+| `POST` | `/api/auth/password-link` | Check an invitation or reset link: who it is for |
+| `POST` | `/api/auth/set-password` | Choose a password with an invitation or reset link, and sign in |
 | `GET` | `/api/users` | **Admin:** list users |
 | `POST` | `/api/users` | **Admin:** add a user with a role, job title and password |
+| `POST` | `/api/users/invite` | **Admin:** add a user without a password and email them an invitation |
+| `POST` | `/api/users/{id}/invite` | **Admin:** send a new invitation (the old link stops working) |
 | `PUT` | `/api/users/{id}` | **Admin:** change someone's role and job title (not your own role) |
 | `POST` | `/api/users/{id}/password` | **Admin:** set a new password for someone |
 | `DELETE` | `/api/users/{id}` | **Admin:** remove a user (not yourself) |
@@ -170,6 +194,12 @@ Settings are in `src/InWiki.Api/appsettings.json`. Any of them can be overridden
 | `JwtKey` | empty | Secret for signing tokens (32+ characters). If empty, a random key is created once in `DataPath/jwt.key` |
 | `TokenLifetimeHours` | `8` | How long a sign-in lasts |
 | `SetupCode` | empty | One-time code to create the first Admin. If empty, a random one is printed in the log |
+| `PublicUrl` | `http://localhost:8080` | The address people open InWiki at. Email links point here |
+| `Smtp:Host` | empty | Mail server for invitations and resets. Email is off while this is empty |
+| `Smtp:Port` | `587` | Mail server port |
+| `Smtp:Username`, `Smtp:Password` | empty | Mail server sign-in, if it needs one |
+| `Smtp:From` | Username | Sender, like `InWiki <inwiki@example.com>` |
+| `Smtp:Security` | `Auto` | `Auto`, `StartTls`, `SslOnConnect` or `None` |
 
 ## Backend architecture (CQRS)
 
@@ -234,7 +264,7 @@ cd src/inwiki-client && npm test -- --watch=false
 ## Roadmap
 
 - [x] Sign-in with roles (Admin, Editor, Member) and secure first-time setup
-- [ ] Email invitations and "forgot password"
+- [x] Email invitations and "forgot password"
 - [ ] Sign in with Microsoft or Google
 - [ ] Documents visible only to certain departments (filtered at the vector search)
 - [ ] Insights dashboard: most-asked questions and questions InWiki couldn't answer

@@ -8,6 +8,15 @@ services:
       InWiki__QdrantHost: qdrant
       # Optional: choose the first-time setup code. If empty, one is generated and printed in the log.
       InWiki__SetupCode: ${INWIKI_SETUP_CODE:-}
+      # The address people open InWiki at. Links in invitation and reset emails point here.
+      InWiki__PublicUrl: ${INWIKI_PUBLIC_URL:-http://localhost:8080}
+      # Optional: your mail server, for invitations and "forgot password". Put these in a .env file.
+      InWiki__Smtp__Host: ${SMTP_HOST:-}
+      InWiki__Smtp__Port: ${SMTP_PORT:-587}
+      InWiki__Smtp__Username: ${SMTP_USERNAME:-}
+      InWiki__Smtp__Password: ${SMTP_PASSWORD:-}
+      InWiki__Smtp__From: ${SMTP_FROM:-}
+      InWiki__Smtp__Security: ${SMTP_SECURITY:-Auto}
     volumes:
       - inwiki-data:/app/data
     depends_on:
