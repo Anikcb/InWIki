@@ -56,7 +56,7 @@ using (var scope = app.Services.CreateScope())
 {
     var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<InWikiDbContext>>();
     using var db = dbFactory.CreateDbContext();
-    db.Database.EnsureCreated();
+    await DatabaseMigrator.MigrateAsync(db);
 }
 
 app.UseExceptionHandler();
