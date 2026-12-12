@@ -168,7 +168,7 @@ export class Ask implements OnInit, OnDestroy {
   /** Owners can open the original file at the cited page. */
   protected async openSource(source: Source): Promise<void> {
     try {
-      await this.api.openFile(source.documentId, source.page);
+      await this.api.openFile(source.documentId, source.fileName, source.page);
     } catch {
       // The tab is closed again; nothing else to do.
     }

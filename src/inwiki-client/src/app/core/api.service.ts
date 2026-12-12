@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { AiStatus, InWikiDocument, UploadResult } from './models';
+import { AiStatus, InWikiDocument, UploadResult, User, UserRole } from './models';
 
 /** Calls the InWiki Web API. In development /api is proxied to the .NET app (proxy.conf.json). */
 @Injectable({ providedIn: 'root' })
@@ -34,18 +34,47 @@ export class ApiService {
    * Opens the original file in a new tab. A plain link can't send the sign-in token,
    * so the file is downloaded with it and shown from a temporary blob URL.
    */
-  async openFile(documentId: string, page?: number | null): Promise<void> {
+  async openFile(documentId: string, fileName: string, page?: number | null): Promise<void> {
     // Open the tab now, while the click still counts as a user action, so popup blockers allow it.
     const tab = window.open('', '_blank');
     try {
       const blob = await firstValueFrom(this.http.get(`/api/documents/${documentId}/file`, { responseType: 'blob' }));
       const url = URL.createObjectURL(blob);
-      if (tab) tab.location.href = url + (page ? `#page=${page}` : '');
-      else window.location.href = url;
+      if (tab) {
+        tab.location.href = url + (page ? `#page=${page}` : '');
+      } else {
+        // Popups are blocked: download the file instead of leaving the app.
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        link.click();
+      }
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (error) {
       tab?.close();
       throw error;
     }
+  }
+
+  // User accounts (owners only).
+
+  getUsers(): Promise<User[]> {
+    return firstValueFrom(this.http.get<User[]>('/api/users'));
+  }
+
+  createUser(user: { name: string; email: string; role: UserRole; password: string }): Promise<User> {
+    return firstValueFrom(this.http.post<User>('/api/users', user));
+  }
+
+  changeRole(id: string, role: UserRole): Promise<User> {
+    return firstValueFrom(this.http.put<User>(`/api/users/${id}/role`, { role }));
+  }
+
+  resetPassword(id: string, newPassword: string): Promise<void> {
+    return firstValueFrom(this.http.post<void>(`/api/users/${id}/password`, { newPassword }));
+  }
+
+  deleteUser(id: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`/api/users/${id}`));
   }
 }

@@ -22,6 +22,12 @@ export const routes: Routes = [
     title: 'Documents · InWiki',
   },
   {
+    path: 'users',
+    canActivate: [ownerGuard],
+    loadComponent: () => import('./pages/users/users').then((m) => m.Users),
+    title: 'Users · InWiki',
+  },
+  {
     path: 'account',
     canActivate: [signedInGuard],
     loadComponent: () => import('./pages/account/account').then((m) => m.Account),

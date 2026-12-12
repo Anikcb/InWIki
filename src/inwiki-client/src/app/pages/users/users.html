@@ -1,0 +1,86 @@
+<main class="docs">
+  <header class="chat-header">
+    <h1>Users</h1>
+    <p>CEO, CTO and HR manage documents and users. Employees can only ask questions.</p>
+  </header>
+
+  <section class="card wide">
+    <h2>Add a user</h2>
+    <form class="form-row" (ngSubmit)="add()">
+      <label class="field">
+        <span>Name</span>
+        <input name="name" [(ngModel)]="name" required maxlength="100" autocomplete="off" />
+      </label>
+      <label class="field">
+        <span>Email</span>
+        <input name="email" type="email" [(ngModel)]="email" required autocomplete="off" />
+      </label>
+      <label class="field">
+        <span>Role</span>
+        <select name="role" [(ngModel)]="role">
+          @for (r of roles; track r) {
+            <option [value]="r">{{ roleLabel(r) }}</option>
+          }
+        </select>
+      </label>
+      <label class="field">
+        <span>Password</span>
+        <input name="password" type="password" [(ngModel)]="password" required minlength="8" autocomplete="new-password" />
+      </label>
+      <button type="submit" class="primary" [disabled]="saving()">{{ saving() ? 'Adding…' : 'Add user' }}</button>
+    </form>
+    @if (formError(); as error) {
+      <p class="error" role="alert">{{ error }}</p>
+    }
+  </section>
+
+  @if (message(); as m) {
+    <p [class]="m.error ? 'error' : 'success'" role="status">{{ m.text }}</p>
+  }
+
+  @if (loaded() && users().length > 0) {
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th><th>Email</th><th>Role</th><th>Added</th>
+            <th><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (user of users(); track user.id) {
+            <tr>
+              <td>
+                {{ user.name }}
+                @if (isMe(user)) { <span class="muted">(you)</span> }
+              </td>
+              <td class="email">{{ user.email }}</td>
+              <td>
+                @if (isMe(user)) {
+                  <span class="role" [class.owner]="user.isOwner">{{ roleLabel(user.role) }}</span>
+                } @else {
+                  <label class="visually-hidden" [for]="'role-' + user.id">Role of {{ user.name }}</label>
+                  <select class="role-select" [id]="'role-' + user.id" [ngModel]="user.role"
+                          (ngModelChange)="changeRole(user, $event)">
+                    @for (r of roles; track r) {
+                      <option [value]="r">{{ roleLabel(r) }}</option>
+                    }
+                  </select>
+                }
+              </td>
+              <td>{{ user.createdAt | date: 'd MMM y' }}</td>
+              <td>
+                @if (!isMe(user)) {
+                  <div class="actions">
+                    <button type="button" class="secondary" (click)="resetPassword(user)">Reset password</button>
+                    <button type="button" class="secondary" [attr.aria-label]="'Remove ' + user.name" (click)="remove(user)">Remove</button>
+                  </div>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</main>

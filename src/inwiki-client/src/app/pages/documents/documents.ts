@@ -82,7 +82,7 @@ export class Documents implements OnInit, OnDestroy {
 
   protected async open(doc: InWikiDocument): Promise<void> {
     try {
-      await this.api.openFile(doc.id);
+      await this.api.openFile(doc.id, doc.fileName);
     } catch {
       this.errors.set([`Couldn’t open ${doc.fileName}.`]);
     }

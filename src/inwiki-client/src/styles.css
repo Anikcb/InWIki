@@ -258,6 +258,16 @@ button.open-link:hover { text-decoration: underline; }
 .role { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; background: #F5F5F4; color: #44403C; }
 .role.owner { background: var(--tint); color: var(--accent-text); }
 
+/* Users page */
+.card.wide { max-width: none; }
+.form-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.form-row .field { flex: 1 1 160px; }
+.role-select {
+  height: 34px; border: 1px solid var(--border-strong); border-radius: 8px; padding: 0 8px;
+  font: inherit; font-size: 13px; background: var(--surface); color: var(--text);
+}
+td.email { overflow-wrap: anywhere; }
+
 /* Phones and narrow windows: stack the panels */
 @media (max-width: 900px) {
   .app { flex-direction: column; }
