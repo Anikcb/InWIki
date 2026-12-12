@@ -26,7 +26,7 @@ public sealed record UserDto(
 }
 
 public sealed record LoginRequest(string Email, string Password);
-public sealed record SetupRequest(string Name, string? JobTitle, string Email, string Password);
+public sealed record SetupRequest(string SetupCode, string Name, string? JobTitle, string Email, string Password);
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 public sealed record LoginResponse(string Token, DateTime ExpiresAt, UserDto User);
 public sealed record SetupStatus(bool SetupRequired);
@@ -59,10 +59,18 @@ public static class AuthEndpoints
         group.MapGet("/setup", async (UserService users, CancellationToken ct) =>
             new SetupStatus(!await users.AnyUsersAsync(ct)));
 
-        group.MapPost("/setup", async (SetupRequest request, UserService users, TokenService tokens, CancellationToken ct) =>
+        // Needs the one-time setup code from the server log or configuration, so only the person
+        // who installed InWiki can create the first admin.
+        group.MapPost("/setup", async (SetupRequest request, UserService users, SetupCodeService setupCodes, TokenService tokens, CancellationToken ct) =>
         {
+            if (await users.AnyUsersAsync(ct)) return Problem("InWiki is already set up. Please sign in.");
+            if (!setupCodes.IsValid(request.SetupCode)) return Problem("That setup code is wrong. Check the server log for the code.");
+
             var result = await users.SetUpFirstAdminAsync(request.Name, request.JobTitle, request.Email, request.Password, ct);
-            return result.User is null ? Problem(result.Error!) : Results.Ok(SignedIn(result.User, tokens));
+            if (result.User is null) return Problem(result.Error!);
+
+            setupCodes.Complete();
+            return Results.Ok(SignedIn(result.User, tokens));
         })
         .RequireRateLimiting(Policies.SignInLimit);
 

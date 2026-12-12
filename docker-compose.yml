@@ -6,6 +6,8 @@ services:
     environment:
       InWiki__OllamaUrl: ${OLLAMA_URL:-http://ollama:11434}
       InWiki__QdrantHost: qdrant
+      # Optional: choose the first-time setup code. If empty, one is generated and printed in the log.
+      InWiki__SetupCode: ${INWIKI_SETUP_CODE:-}
     volumes:
       - inwiki-data:/app/data
     depends_on:

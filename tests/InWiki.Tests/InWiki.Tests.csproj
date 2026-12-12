@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\InWiki.Core\InWiki.Core.csproj" />
+    <ProjectReference Include="..\..\src\InWiki.Api\InWiki.Api.csproj" />
   </ItemGroup>
 
 </Project>

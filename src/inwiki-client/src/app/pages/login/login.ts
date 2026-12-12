@@ -22,6 +22,7 @@ export class Login implements OnInit {
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 
+  protected setupCode = '';
   protected name = '';
   protected jobTitle = '';
   protected email = '';
@@ -46,7 +47,7 @@ export class Login implements OnInit {
     this.busy.set(true);
     this.error.set(null);
     try {
-      if (this.mode() === 'setup') await this.auth.setUp(this.name, this.jobTitle, this.email, this.password);
+      if (this.mode() === 'setup') await this.auth.setUp(this.setupCode, this.name, this.jobTitle, this.email, this.password);
       else await this.auth.signIn(this.email, this.password);
       await this.router.navigateByUrl(this.safeReturnUrl());
     } catch (err) {

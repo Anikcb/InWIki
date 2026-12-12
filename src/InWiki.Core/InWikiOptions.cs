@@ -33,6 +33,12 @@ public sealed class InWikiOptions
     /// </summary>
     public string JwtKey { get; set; } = "";
 
+    /// <summary>
+    /// One-time code needed to create the first admin. Leave empty to have a random code
+    /// generated and printed in the server log on first start.
+    /// </summary>
+    public string SetupCode { get; set; } = "";
+
     /// <summary>How long a sign-in lasts before the user must sign in again.</summary>
     public int TokenLifetimeHours { get; set; } = 8;
 }

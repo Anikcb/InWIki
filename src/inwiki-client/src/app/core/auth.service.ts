@@ -35,8 +35,10 @@ export class AuthService {
     return result.setupRequired;
   }
 
-  async setUp(name: string, jobTitle: string, email: string, password: string): Promise<void> {
-    this.start(await firstValueFrom(this.http.post<LoginResponse>('/api/auth/setup', { name, jobTitle, email, password })));
+  async setUp(setupCode: string, name: string, jobTitle: string, email: string, password: string): Promise<void> {
+    this.start(
+      await firstValueFrom(this.http.post<LoginResponse>('/api/auth/setup', { setupCode, name, jobTitle, email, password })),
+    );
   }
 
   async signIn(email: string, password: string): Promise<void> {

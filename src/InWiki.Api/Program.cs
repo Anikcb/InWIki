@@ -49,6 +49,7 @@ builder.Services.AddSingleton<IngestionQueue>();
 builder.Services.AddSingleton<AiStatus>();
 builder.Services.AddSingleton<DocumentService>();
 builder.Services.AddSingleton<UserService>();
+builder.Services.AddSingleton(sp => new SetupCodeService(settings, dataPath, sp.GetRequiredService<ILogger<SetupCodeService>>()));
 builder.Services.AddHostedService<AiSetupService>();
 builder.Services.AddHostedService<IngestionWorker>();
 
@@ -110,6 +111,12 @@ using (var scope = app.Services.CreateScope())
     var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<InWikiDbContext>>();
     using var db = dbFactory.CreateDbContext();
     await DatabaseMigrator.MigrateAsync(db);
+
+    // Until the first admin exists, show the one-time setup code in the log.
+    if (!await db.Users.AnyAsync())
+    {
+        scope.ServiceProvider.GetRequiredService<SetupCodeService>().Prepare();
+    }
 }
 
 app.UseExceptionHandler();
