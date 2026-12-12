@@ -1,1 +1,142 @@
-# InWIki
+# InWiki
+
+**InWiki is an AI-powered internal wiki.** Upload your company's documents (handbooks, policies, guides), then ask questions in plain language. InWiki answers **only from those documents** and shows the exact passage each answer came from.
+
+It uses **Retrieval-Augmented Generation (RAG)**. It runs fully locally with free, open models, so no data leaves your machine.
+
+Built with **ASP.NET Core 10, Blazor, Qdrant, Ollama, EF Core and Docker**.
+
+## Features
+
+- **Ask questions in plain language** and get short answers with numbered citations like `[1]`.
+- **Source viewer:** click a citation to see the exact passage, the file and page, and open the original document.
+- **No guessing:** if nothing relevant is found, InWiki says so instead of making up an answer.
+- **Follow-up questions:** the conversation history is used, so "and for part-time staff?" works.
+- **Streaming answers** that appear word by word.
+- **Document management:** upload PDF, TXT and Markdown files, follow their processing status, retry failures and delete documents.
+- **Background ingestion:** uploads return immediately while a worker chunks and embeds them.
+- **One-command setup** with Docker Compose. The AI models download automatically on first start.
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph Ingestion
+        U[Upload file] --> E[Extract text<br/>per page]
+        E --> C[Split into<br/>overlapping chunks]
+        C --> M[Embed with<br/>nomic-embed-text]
+        M --> Q[(Qdrant)]
+    end
+    subgraph Question
+        A[Question] --> QE[Embed question]
+        QE --> S[Vector search<br/>top 5 chunks]
+        Q --> S
+        S --> P[Prompt with<br/>numbered sources]
+        P --> L[llama3.2<br/>via Ollama]
+        L --> R[Streamed answer<br/>with citations]
+    end
+```
+
+1. **Ingestion:** text is extracted page by page (PdfPig for PDFs). It is split into chunks of about 1,000 characters with 200 characters of overlap. Chunks break between words and never cross a page, so every chunk can cite a page. Each chunk is embedded and stored in Qdrant with its file name and page number.
+2. **Retrieval:** the question is embedded with the same model, and Qdrant returns the most similar chunks above a minimum similarity score.
+3. **Generation:** the chunks go to the LLM as numbered sources, with instructions to answer only from them and cite each fact. The UI turns `[n]` into clickable buttons that open the source.
+
+## Tech stack
+
+| Part | Technology |
+|---|---|
+| Web UI | Blazor (interactive server rendering) |
+| Backend | ASP.NET Core 10, background services, `System.Threading.Channels` |
+| AI abstractions | `Microsoft.Extensions.AI` (`IChatClient`, `IEmbeddingGenerator`) |
+| LLM and embeddings | Ollama running `llama3.2` and `nomic-embed-text` |
+| Vector database | Qdrant (cosine similarity, payload index) |
+| Metadata | EF Core with SQLite |
+| PDF text extraction | PdfPig |
+| Tests | xUnit |
+| Deployment | Docker and Docker Compose |
+
+## Getting started
+
+### Option 1: Docker Compose (everything in containers)
+
+You need Docker Desktop.
+
+```bash
+docker compose up -d --build
+```
+
+Open **http://localhost:8080**. On the first start InWiki downloads the AI models (about 2.3 GB). A banner shows the progress.
+
+> **Mac tip:** Docker on macOS can't use the GPU, so models run on the CPU and answers are slower. For faster answers, install [Ollama](https://ollama.com) natively and point InWiki at it:
+>
+> ```bash
+> OLLAMA_URL=http://host.docker.internal:11434 docker compose up -d --build web qdrant
+> ```
+
+### Option 2: run the app with `dotnet run` (for development)
+
+Start only Qdrant and Ollama in Docker (or use a native Ollama), then run the app:
+
+```bash
+docker compose up -d qdrant ollama
+dotnet run --project src/InWiki.Web
+```
+
+Open **http://localhost:5044**.
+
+### Try it
+
+1. Go to **Documents** and upload a PDF, such as an employee handbook.
+2. Wait until its status is **Ready**.
+3. Go to **Ask** and ask a question about it. Click the numbers in the answer to see the sources.
+
+The Qdrant dashboard at http://localhost:6333/dashboard shows the stored chunks.
+
+## Configuration
+
+Settings are in `src/InWiki.Web/appsettings.json`. Any of them can be overridden with environment variables, for example `InWiki__ChatModel=llama3.1`.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `OllamaUrl` | `http://localhost:11434` | Where Ollama runs |
+| `ChatModel` | `llama3.2` | Model that writes answers |
+| `EmbeddingModel` | `nomic-embed-text` | Model that turns text into vectors |
+| `QdrantHost` / `QdrantPort` | `localhost` / `6334` | Qdrant gRPC endpoint |
+| `ChunkSize` / `ChunkOverlap` | `1000` / `200` | Chunk length and overlap, in characters |
+| `TopK` | `5` | Chunks sent to the model per question |
+| `MinScore` | `0.5` | Minimum cosine similarity for a chunk to count |
+| `DataPath` | `data` | Folder for uploaded files and the SQLite database |
+
+## Project structure
+
+```
+src/
+  InWiki.Core/          RAG logic, independent of the UI
+    Documents/          Document entity, EF Core context, file storage
+    Ingestion/          Text extraction, chunking, ingestion pipeline
+    Retrieval/          Embeddings and the Qdrant vector store
+    Chat/               Prompt building, answer parsing, RAG chat service
+  InWiki.Web/           Blazor app
+    Components/         Layout, Ask page, Documents page
+    Services/           Background ingestion worker, model setup, document service
+tests/
+  InWiki.Tests/         Unit tests for chunking, prompts and citation parsing
+```
+
+## Running the tests
+
+```bash
+dotnet test
+```
+
+## Roadmap
+
+- [ ] Sign-in with roles, and documents visible only to certain departments (filtered at the vector search)
+- [ ] Insights dashboard: most-asked questions and questions InWiki couldn't answer
+- [ ] Answer feedback (helpful / not helpful)
+- [ ] Hybrid search (keywords plus vectors) and re-ranking
+- [ ] Word (.docx) support
+
+## License
+
+MIT
