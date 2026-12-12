@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using InWiki.Core;
 using InWiki.Core.Chat;
 using InWiki.Core.Documents;
@@ -21,6 +22,9 @@ builder.Services.Configure<InWikiOptions>(builder.Configuration.GetSection(InWik
 var settings = builder.Configuration.GetSection(InWikiOptions.SectionName).Get<InWikiOptions>() ?? new InWikiOptions();
 var dataPath = Path.GetFullPath(settings.DataPath);
 Directory.CreateDirectory(dataPath);
+
+// Keep ASP.NET's encryption keys in the data folder so they survive container rebuilds.
+builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataPath, "keys")));
 
 // SQLite keeps the list of documents and their status.
 builder.Services.AddDbContextFactory<InWikiDbContext>(o =>
