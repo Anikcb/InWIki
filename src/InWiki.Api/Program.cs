@@ -116,6 +116,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapAuthEndpoints();
+app.MapUserEndpoints();
 app.MapDocumentEndpoints();
 app.MapChatEndpoints();
 
