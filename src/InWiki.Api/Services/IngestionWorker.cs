@@ -2,7 +2,7 @@ using InWiki.Core.Documents;
 using InWiki.Core.Ingestion;
 using Microsoft.EntityFrameworkCore;
 
-namespace InWiki.Web.Services;
+namespace InWiki.Api.Services;
 
 /// <summary>Processes uploaded documents in the background, one at a time, so uploads return immediately.</summary>
 public sealed class IngestionWorker(

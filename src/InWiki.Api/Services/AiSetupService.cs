@@ -2,7 +2,7 @@ using InWiki.Core;
 using Microsoft.Extensions.Options;
 using OllamaSharp;
 
-namespace InWiki.Web.Services;
+namespace InWiki.Api.Services;
 
 /// <summary>On startup, waits for Ollama and downloads the chat and embedding models if they are missing.</summary>
 public sealed class AiSetupService(

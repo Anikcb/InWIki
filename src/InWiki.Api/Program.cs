@@ -1,21 +1,17 @@
-using Microsoft.AspNetCore.DataProtection;
+using InWiki.Api.Endpoints;
+using InWiki.Api.Services;
 using InWiki.Core;
 using InWiki.Core.Chat;
 using InWiki.Core.Documents;
 using InWiki.Core.Ingestion;
 using InWiki.Core.Retrieval;
-using InWiki.Web.Components;
-using InWiki.Web.Services;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Options;
 using OllamaSharp;
 using Qdrant.Client;
 
 var builder = WebApplication.CreateBuilder(args);
-
-builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
 
 // Settings from appsettings.json or environment variables (InWiki__OllamaUrl etc).
 builder.Services.Configure<InWikiOptions>(builder.Configuration.GetSection(InWikiOptions.SectionName));
@@ -51,6 +47,9 @@ builder.Services.AddSingleton<DocumentService>();
 builder.Services.AddHostedService<AiSetupService>();
 builder.Services.AddHostedService<IngestionWorker>();
 
+builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi();
+
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
@@ -60,26 +59,16 @@ using (var scope = app.Services.CreateScope())
     db.Database.EnsureCreated();
 }
 
-if (!app.Environment.IsDevelopment())
-{
-    app.UseExceptionHandler("/Error", createScopeForErrors: true);
-}
-app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+app.UseExceptionHandler();
+app.MapOpenApi();
 
-app.UseAntiforgery();
+app.MapDocumentEndpoints();
+app.MapChatEndpoints();
 
-app.MapStaticAssets();
-
-// Opens the original uploaded file, so users can check a source themselves.
-app.MapGet("/documents/{id:guid}/file", async (Guid id, DocumentService documents, DocumentStorage storage) =>
-{
-    var document = await documents.FindAsync(id);
-    return document is null
-        ? Results.NotFound()
-        : Results.File(storage.GetPath(document.StoredFileName), document.ContentType, enableRangeProcessing: true);
-});
-
-app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode();
+// In Docker the built Angular app is copied into wwwroot and served from here.
+// In development it runs on its own dev server (npm start) and proxies /api to this app.
+app.UseDefaultFiles();
+app.UseStaticFiles();
+app.MapFallbackToFile("index.html");
 
 app.Run();

@@ -426,6 +426,6 @@ FodyWeavers.xsd
 #*.lscache
 
 # InWiki local data
-src/InWiki.Web/data/
+src/InWiki.Api/data/
 .DS_Store
 .claude/

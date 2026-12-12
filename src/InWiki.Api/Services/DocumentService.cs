@@ -4,7 +4,7 @@ using InWiki.Core.Retrieval;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
-namespace InWiki.Web.Services;
+namespace InWiki.Api.Services;
 
 /// <summary>Upload, list and delete documents.</summary>
 public sealed class DocumentService(
