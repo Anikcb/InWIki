@@ -1,6 +1,6 @@
 using System.Threading.Channels;
 
-namespace InWiki.Api.Services;
+namespace InWiki.Application.Documents;
 
 /// <summary>Documents waiting to be processed. Uploads add to it; IngestionWorker reads from it.</summary>
 public sealed class IngestionQueue

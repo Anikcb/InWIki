@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using InWiki.Application.Users;
 using InWiki.Core;
-using InWiki.Core.Users;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
@@ -22,7 +22,7 @@ public sealed class TokenService(SymmetricSecurityKey key, InWikiOptions options
 
     public SymmetricSecurityKey Key => key;
 
-    public (string Token, DateTime ExpiresAt) CreateToken(User user)
+    public (string Token, DateTime ExpiresAt) CreateToken(UserResponse user)
     {
         var expiresAt = DateTime.UtcNow.AddHours(options.TokenLifetimeHours);
         var token = handler.CreateToken(new SecurityTokenDescriptor
@@ -36,7 +36,7 @@ public sealed class TokenService(SymmetricSecurityKey key, InWikiOptions options
                 [IdClaim] = user.Id.ToString(),
                 [NameClaim] = user.Name,
                 ["email"] = user.Email,
-                [RoleClaim] = user.Role.ToString(),
+                [RoleClaim] = user.Role,
             },
         });
         return (token, expiresAt);

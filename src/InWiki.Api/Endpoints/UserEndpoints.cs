@@ -1,5 +1,7 @@
 using System.Security.Claims;
-using InWiki.Api.Services;
+using InWiki.Application.Messaging;
+using InWiki.Application.Users.Commands;
+using InWiki.Application.Users.Queries;
 using InWiki.Core.Users;
 
 namespace InWiki.Api.Endpoints;
@@ -15,40 +17,32 @@ public static class UserEndpoints
         // Only admins can see and manage accounts.
         var group = app.MapGroup("/api/users").WithTags("Users").RequireAuthorization(Policies.ManageUsers);
 
-        group.MapGet("/", async (UserService users, CancellationToken ct) =>
-            (await users.ListAsync(ct)).Select(UserDto.From));
+        group.MapGet("/", (ISender sender, CancellationToken ct) => sender.QueryAsync(new ListUsersQuery(), ct));
 
-        group.MapPost("/", async (CreateUserRequest request, UserService users, CancellationToken ct) =>
+        group.MapPost("/", async (CreateUserRequest request, ISender sender, CancellationToken ct) =>
         {
-            if (!TryParseRole(request.Role, out var role)) return AuthEndpoints.Problem(UnknownRole);
+            if (!TryParseRole(request.Role, out var role)) return UnknownRole.ToProblem();
 
-            var result = await users.CreateAsync(request.Name, request.JobTitle, request.Email, role, request.Password, ct);
-            return result.User is null
-                ? AuthEndpoints.Problem(result.Error!)
-                : Results.Created($"/api/users/{result.User.Id}", UserDto.From(result.User));
+            var command = new CreateUserCommand(request.Name, request.JobTitle, request.Email, role, request.Password);
+            return (await sender.SendAsync(command, ct)).Match(user => Results.Created($"/api/users/{user.Id}", user));
         });
 
-        group.MapPut("/{id:guid}", async (Guid id, UpdateUserRequest request, ClaimsPrincipal principal, UserService users, CancellationToken ct) =>
+        group.MapPut("/{id:guid}", async (Guid id, UpdateUserRequest request, ClaimsPrincipal principal, ISender sender, CancellationToken ct) =>
         {
-            if (!TryParseRole(request.Role, out var role)) return AuthEndpoints.Problem(UnknownRole);
+            if (!TryParseRole(request.Role, out var role)) return UnknownRole.ToProblem();
 
-            var result = await users.UpdateAsync(id, role, request.JobTitle, principal.GetUserId(), ct);
-            return result.User is null ? AuthEndpoints.Problem(result.Error!) : Results.Ok(UserDto.From(result.User));
+            var command = new UpdateUserCommand(id, role, request.JobTitle, principal.GetUserId());
+            return (await sender.SendAsync(command, ct)).Match(Results.Ok);
         });
 
-        group.MapPost("/{id:guid}/password", async (Guid id, ResetPasswordRequest request, UserService users, CancellationToken ct) =>
-        {
-            var result = await users.ResetPasswordAsync(id, request.NewPassword, ct);
-            return result.User is null ? AuthEndpoints.Problem(result.Error!) : Results.NoContent();
-        });
+        group.MapPost("/{id:guid}/password", async (Guid id, ResetPasswordRequest request, ISender sender, CancellationToken ct) =>
+            (await sender.SendAsync(new ResetPasswordCommand(id, request.NewPassword), ct)).Match(Results.NoContent));
 
-        group.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal principal, UserService users, CancellationToken ct) =>
-            await users.DeleteAsync(id, principal.GetUserId(), ct) is { } error
-                ? AuthEndpoints.Problem(error)
-                : Results.NoContent());
+        group.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal principal, ISender sender, CancellationToken ct) =>
+            (await sender.SendAsync(new DeleteUserCommand(id, principal.GetUserId()), ct)).Match(Results.NoContent));
     }
 
-    private const string UnknownRole = "Choose a role: Admin, Editor or Member.";
+    private static readonly Error UnknownRole = Error.Validation("Choose a role: Admin, Editor or Member.");
 
     // Enum.TryParse also accepts numbers like "7", so check the value is a real role.
     private static bool TryParseRole(string? value, out UserRole role) =>

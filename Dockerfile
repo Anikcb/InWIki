@@ -10,9 +10,11 @@ RUN npx ng build
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api
 WORKDIR /src
 COPY src/InWiki.Core/InWiki.Core.csproj src/InWiki.Core/
+COPY src/InWiki.Application/InWiki.Application.csproj src/InWiki.Application/
 COPY src/InWiki.Api/InWiki.Api.csproj src/InWiki.Api/
 RUN dotnet restore src/InWiki.Api/InWiki.Api.csproj
 COPY src/InWiki.Core/ src/InWiki.Core/
+COPY src/InWiki.Application/ src/InWiki.Application/
 COPY src/InWiki.Api/ src/InWiki.Api/
 RUN dotnet publish src/InWiki.Api/InWiki.Api.csproj -c Release -o /app --no-restore
 

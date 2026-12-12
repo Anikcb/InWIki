@@ -56,7 +56,7 @@ flowchart LR
 | Part | Technology |
 |---|---|
 | Frontend | Angular 22 (standalone components, signals, lazy-loaded routes) |
-| Backend | ASP.NET Core 10 minimal Web API, Server-Sent Events, OpenAPI, background services, `System.Threading.Channels` |
+| Backend | ASP.NET Core 10 minimal Web API, CQRS with a small in-house dispatcher, Server-Sent Events, OpenAPI, background services, `System.Threading.Channels` |
 | Auth | JWT bearer tokens, role-based authorization policies, ASP.NET Core Identity password hashing, rate-limited sign-in |
 | AI abstractions | `Microsoft.Extensions.AI` (`IChatClient`, `IEmbeddingGenerator`) |
 | LLM and embeddings | Ollama running `llama3.2` and `nomic-embed-text` |
@@ -171,6 +171,30 @@ Settings are in `src/InWiki.Api/appsettings.json`. Any of them can be overridden
 | `TokenLifetimeHours` | `8` | How long a sign-in lasts |
 | `SetupCode` | empty | One-time code to create the first Admin. If empty, a random one is printed in the log |
 
+## Backend architecture (CQRS)
+
+The backend separates **commands** (they change data) from **queries** (they only read). Every use case is one small message with one handler:
+
+| Commands (write) | Queries (read) |
+|---|---|
+| `SetUpFirstAdmin`, `SignIn`, `CreateUser`, `UpdateUser`, `ResetPassword`, `ChangeOwnPassword`, `DeleteUser` | `GetSetupStatus`, `GetUser`, `ListUsers` |
+| `UploadDocument`, `RetryDocument`, `DeleteDocument` | `ListDocuments`, `GetDocumentFile`, `GetStatus`, `AskQuestion` (streamed) |
+
+A request goes through these layers:
+
+```
+HTTP endpoint  ->  ISender (dispatcher)  ->  LoggingBehavior  ->  ValidationBehavior  ->  Handler  ->  SQLite / Qdrant / Ollama
+     ^                                                                                       |
+     +------------------- Result<T> or Error, mapped to 200 / 400 / 401 / 404 / 409 <---------+
+```
+
+- **Endpoints** (`InWiki.Api/Endpoints`) only translate HTTP into a command or query and the result back into HTTP. They contain no business rules.
+- **The dispatcher** (`ISender`) finds the one handler for a message in the DI container, and runs it inside the **pipeline behaviors**: logging (with timing and the reason for failures) and validation.
+- **Validators** check input before the handler runs, so handlers only see valid requests.
+- **Handlers** hold the rules. Commands load and save entities. Queries read only the columns they need, straight into response records, with no change tracking.
+- **Expected failures** are returned as `Result` with an `Error` kind, not thrown. Exceptions are only for real faults.
+- **Adding a use case:** create one file in `InWiki.Application/<Feature>/Commands` or `Queries` with the message, its validator and its handler. It is registered automatically, and a test fails if any message has no handler.
+
 ## Project structure
 
 ```
@@ -181,14 +205,20 @@ src/
     Ingestion/          Text extraction, chunking, ingestion pipeline
     Retrieval/          Embeddings and the Qdrant vector store
     Chat/               Prompt building, answer parsing, RAG chat service
+  InWiki.Application/   CQRS use cases, between the API and Core
+    Messaging/          Command and query interfaces, dispatcher, Result, logging and validation behaviors
+    Users/              Commands and queries for setup, sign-in and accounts; setup code
+    Documents/          Commands and queries for uploads; the ingestion queue
+    Chat/               The streamed AskQuestion query
+    Status/             AI model status and the status query
   InWiki.Api/           ASP.NET Core Web API
-    Endpoints/          Auth, user, document, chat and status endpoints
-    Services/           Users and tokens, background ingestion worker, model setup, document service
+    Endpoints/          HTTP endpoints that send commands and queries, and map results to HTTP
+    Services/           Sign-in tokens, background ingestion worker, model setup
   inwiki-client/        Angular frontend
     src/app/core/       API, auth (service, interceptor, guards), streaming chat, citation parser
     src/app/pages/      Sign-in, Ask, Documents, Users and Account pages
 tests/
-  InWiki.Tests/         Unit tests for chunking, prompts and citation parsing
+  InWiki.Tests/         Tests for the dispatcher, user handlers (on a temporary SQLite database), setup code, chunking, prompts and citations
 ```
 
 ## Running the tests

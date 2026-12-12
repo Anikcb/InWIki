@@ -1,5 +1,9 @@
 using InWiki.Api.Endpoints;
 using InWiki.Api.Services;
+using InWiki.Application;
+using InWiki.Application.Messaging;
+using InWiki.Application.Users;
+using InWiki.Application.Users.Queries;
 using InWiki.Core;
 using InWiki.Core.Chat;
 using InWiki.Core.Documents;
@@ -45,10 +49,9 @@ builder.Services.AddSingleton<EmbeddingService>();
 builder.Services.AddSingleton<QdrantVectorStore>();
 builder.Services.AddSingleton<IngestionService>();
 builder.Services.AddSingleton<RagChatService>();
-builder.Services.AddSingleton<IngestionQueue>();
-builder.Services.AddSingleton<AiStatus>();
-builder.Services.AddSingleton<DocumentService>();
-builder.Services.AddSingleton<UserService>();
+
+// CQRS: commands, queries, their handlers and validators, and the dispatcher (ISender).
+builder.Services.AddApplication();
 builder.Services.AddSingleton(sp => new SetupCodeService(settings, dataPath, sp.GetRequiredService<ILogger<SetupCodeService>>()));
 builder.Services.AddHostedService<AiSetupService>();
 builder.Services.AddHostedService<IngestionWorker>();
@@ -74,11 +77,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         // This way a deleted user or a changed role takes effect on the next request.
         OnTokenValidated = async context =>
         {
-            var users = context.HttpContext.RequestServices.GetRequiredService<UserService>();
+            var sender = context.HttpContext.RequestServices.GetRequiredService<ISender>();
             var id = context.Principal?.FindFirst(TokenService.IdClaim)?.Value;
             var role = context.Principal?.FindFirst(TokenService.RoleClaim)?.Value;
-            var user = Guid.TryParse(id, out var userId) ? await users.FindAsync(userId, context.HttpContext.RequestAborted) : null;
-            if (user is null || user.Role.ToString() != role)
+            var user = Guid.TryParse(id, out var userId)
+                ? await sender.QueryAsync(new GetUserQuery(userId), context.HttpContext.RequestAborted)
+                : null;
+            if (user is not { IsSuccess: true } || user.Value.Role != role)
             {
                 context.Fail("The account was changed or removed. Please sign in again.");
             }

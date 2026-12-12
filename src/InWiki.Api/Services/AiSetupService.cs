@@ -1,3 +1,4 @@
+using InWiki.Application.Status;
 using InWiki.Core;
 using Microsoft.Extensions.Options;
 using OllamaSharp;

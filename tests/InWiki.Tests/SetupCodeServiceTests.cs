@@ -1,4 +1,4 @@
-using InWiki.Api.Services;
+using InWiki.Application.Users;
 using InWiki.Core;
 using Microsoft.Extensions.Logging.Abstractions;
 

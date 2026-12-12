@@ -1,0 +1,91 @@
+using System.Runtime.CompilerServices;
+using InWiki.Application.Messaging;
+using InWiki.Core.Chat;
+using Microsoft.Extensions.Logging;
+
+namespace InWiki.Application.Chat;
+
+/// <summary>A passage the answer is based on, shown under the answer as a numbered citation.</summary>
+public sealed record SourceResponse(int Number, Guid DocumentId, string FileName, int? Page, int ChunkIndex, string Text, float Score)
+{
+    public static SourceResponse From(Source s) =>
+        new(s.Number, s.Chunk.DocumentId, s.Chunk.FileName, s.Chunk.Page, s.Chunk.ChunkIndex, s.Chunk.Text, s.Chunk.Score);
+}
+
+/// <summary>
+/// One piece of a streamed answer. The API sends each as a Server-Sent Event named <see cref="Type"/>:
+/// "sources" once, then many "token" events, then "done" (the cited numbers) or "error".
+/// </summary>
+public sealed record ChatEvent(string Type, object Data)
+{
+    public static ChatEvent Sources(IEnumerable<SourceResponse> sources) => new("sources", sources.ToList());
+    public static ChatEvent Token(string text) => new("token", text);
+    public static ChatEvent Done(IReadOnlyList<int> citedNumbers) => new("done", citedNumbers);
+    public static ChatEvent Failed(string message) => new("error", message);
+}
+
+/// <summary>
+/// Answers a question from the documents (RAG): find the passages most like the question, then let
+/// the model write an answer from them. It is a query: it reads documents and changes nothing.
+/// </summary>
+public sealed record AskQuestionQuery(string Question, IReadOnlyList<ChatTurn> History) : IStreamQuery<ChatEvent>;
+
+internal sealed class AskQuestionHandler(RagChatService rag, ILogger<AskQuestionHandler> logger)
+    : IStreamQueryHandler<AskQuestionQuery, ChatEvent>
+{
+    public const string FailedMessage =
+        "Sorry, something went wrong while answering. Check that Ollama and Qdrant are running, then try again.";
+
+    public async IAsyncEnumerable<ChatEvent> HandleAsync(AskQuestionQuery query, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var question = query.Question.Trim();
+
+        IReadOnlyList<Source> sources;
+        try
+        {
+            sources = await rag.FindSourcesAsync(question, query.History, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Search failed");
+            sources = [];
+        }
+
+        if (sources.Count == 0 && ct.IsCancellationRequested) yield break;
+        yield return ChatEvent.Sources(sources.Select(SourceResponse.From));
+
+        // C# can't yield inside a try/catch, so move through the stream by hand to catch model errors.
+        var answer = "";
+        var failed = false;
+        var tokens = rag.StreamAnswerAsync(question, sources, query.History, ct).GetAsyncEnumerator(ct);
+        try
+        {
+            while (true)
+            {
+                string token;
+                try
+                {
+                    if (!await tokens.MoveNextAsync()) break;
+                    token = tokens.Current;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogError(ex, "Failed to answer question");
+                    failed = true;
+                    break;
+                }
+
+                answer += token;
+                yield return ChatEvent.Token(token);
+            }
+        }
+        finally
+        {
+            await tokens.DisposeAsync();
+        }
+
+        yield return failed
+            ? ChatEvent.Failed(FailedMessage)
+            : ChatEvent.Done(AnswerParser.CitedNumbers(answer, sources.Count));
+    }
+}

@@ -1,4 +1,4 @@
-namespace InWiki.Api.Services;
+namespace InWiki.Application.Status;
 
 /// <summary>Whether the AI models are downloaded and ready. The UI shows the message as a banner.</summary>
 public sealed class AiStatus

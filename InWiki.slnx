@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/InWiki.Application/InWiki.Application.csproj" />
     <Project Path="src/InWiki.Core/InWiki.Core.csproj" />
     <Project Path="src/InWiki.Api/InWiki.Api.csproj" />
   </Folder>

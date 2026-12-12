@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\InWiki.Core\InWiki.Core.csproj" />
+    <ProjectReference Include="..\InWiki.Application\InWiki.Application.csproj" />
   </ItemGroup>
 
   <ItemGroup>

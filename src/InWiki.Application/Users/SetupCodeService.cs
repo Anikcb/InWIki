@@ -1,8 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
 using InWiki.Core;
+using Microsoft.Extensions.Logging;
 
-namespace InWiki.Api.Services;
+namespace InWiki.Application.Users;
 
 /// <summary>
 /// Protects first-time setup. Until the first admin exists, anyone who can reach the server
