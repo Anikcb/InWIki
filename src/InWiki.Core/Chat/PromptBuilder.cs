@@ -1,0 +1,54 @@
+using System.Text;
+using Microsoft.Extensions.AI;
+
+namespace InWiki.Core.Chat;
+
+/// <summary>Builds the messages sent to the model: rules, numbered sources, history and the question.</summary>
+public static class PromptBuilder
+{
+    public const string SystemPrompt =
+        """
+        You are InWiki, an assistant that answers questions about a company's internal documents.
+
+        Rules:
+        - Answer using ONLY the numbered sources you are given. Do not use outside knowledge.
+        - After each fact, cite the source it came from with its number in square brackets, like [1] or [2].
+        - If the sources do not contain the answer, say you could not find it in the documents. Do not guess.
+        - Keep answers short and clear. Use plain sentences or a short list.
+        """;
+
+    /// <summary>How many earlier messages to include so follow-up questions make sense.</summary>
+    public const int HistoryTurns = 6;
+
+    public static List<ChatMessage> Build(string question, IReadOnlyList<Source> sources, IReadOnlyList<ChatTurn> history)
+    {
+        var messages = new List<ChatMessage> { new(ChatRole.System, SystemPrompt) };
+
+        foreach (var turn in history.TakeLast(HistoryTurns))
+        {
+            messages.Add(new ChatMessage(turn.FromUser ? ChatRole.User : ChatRole.Assistant, turn.Text));
+        }
+
+        var prompt = new StringBuilder("Sources:\n\n");
+        foreach (var source in sources)
+        {
+            var chunk = source.Chunk;
+            var location = chunk.Page is int page ? $"page {page}" : $"part {chunk.ChunkIndex + 1}";
+            prompt.Append($"[{source.Number}] {chunk.FileName}, {location}\n{chunk.Text}\n\n");
+        }
+
+        prompt.Append($"Question: {question}");
+        messages.Add(new ChatMessage(ChatRole.User, prompt.ToString()));
+        return messages;
+    }
+
+    /// <summary>
+    /// The text to search with. A follow-up like "and for part-time staff?" means little alone,
+    /// so the previous question is added to it.
+    /// </summary>
+    public static string BuildSearchQuery(string question, IReadOnlyList<ChatTurn> history)
+    {
+        var previousQuestion = history.LastOrDefault(t => t.FromUser)?.Text;
+        return previousQuestion is null ? question : $"{previousQuestion}\n{question}";
+    }
+}
