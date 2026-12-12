@@ -1,0 +1,54 @@
+<main class="docs">
+  <header class="chat-header">
+    <h1>Your account</h1>
+    <p>Your details and password.</p>
+  </header>
+
+  @if (auth.user(); as user) {
+    <section class="card">
+      <dl class="details">
+        <dt>Name</dt><dd>{{ user.name }}</dd>
+        <dt>Email</dt><dd>{{ user.email }}</dd>
+        <dt>Role</dt><dd><span class="role" [class.owner]="user.isOwner">{{ role() }}</span></dd>
+      </dl>
+      <p class="muted">
+        @if (user.isOwner) {
+          As {{ role() }} you can upload documents and manage user accounts.
+        } @else {
+          You can ask InWiki questions about company documents. Ask your CEO, CTO or HR team if you need a different role.
+        }
+      </p>
+      <div>
+        <button type="button" class="secondary" (click)="auth.signOut()">Sign out</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Change password</h2>
+      <form class="form" (ngSubmit)="changePassword()">
+        <label class="field">
+          <span>Current password</span>
+          <input name="current" type="password" [(ngModel)]="currentPassword" autocomplete="current-password" required />
+        </label>
+        <label class="field">
+          <span>New password</span>
+          <input name="new" type="password" [(ngModel)]="newPassword" autocomplete="new-password" required minlength="8" />
+          <span class="muted">At least 8 characters.</span>
+        </label>
+        <label class="field">
+          <span>Confirm new password</span>
+          <input name="confirm" type="password" [(ngModel)]="confirm" autocomplete="new-password" required minlength="8" />
+        </label>
+        @if (error(); as message) {
+          <p class="error" role="alert">{{ message }}</p>
+        }
+        @if (saved()) {
+          <p class="success" role="status">Your password was changed.</p>
+        }
+        <div>
+          <button type="submit" class="primary" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Change password' }}</button>
+        </div>
+      </form>
+    </section>
+  }
+</main>

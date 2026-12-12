@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { parseAnswer, Segment } from '../../core/answer-parser';
 import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
 import { ChatService } from '../../core/chat.service';
 import { ChatTurn, Source } from '../../core/models';
 import { StatusService } from '../../core/status.service';
@@ -28,7 +29,8 @@ interface Message {
 export class Ask implements OnInit, OnDestroy {
   private readonly chat = inject(ChatService);
   private readonly statusService = inject(StatusService);
-  protected readonly api = inject(ApiService);
+  private readonly api = inject(ApiService);
+  protected readonly auth = inject(AuthService);
   private readonly messagesElement = viewChild<ElementRef<HTMLElement>>('messagesList');
   private abort = new AbortController();
   private nextId = 1;
@@ -111,7 +113,7 @@ export class Ask implements OnInit, OnDestroy {
         this.refresh(answer);
       }
     } catch (err) {
-      if ((err as Error).name === 'AbortError') return;
+      if ((err as Error).name === 'AbortError' || !this.auth.signedIn()) return;
       answer.error = 'Sorry, InWiki couldn’t answer. Check that the API is running, then try again.';
     } finally {
       answer.pending = false;
@@ -161,5 +163,14 @@ export class Ask implements OnInit, OnDestroy {
       const element = this.messagesElement()?.nativeElement;
       if (element) element.scrollTop = element.scrollHeight;
     });
+  }
+
+  /** Owners can open the original file at the cited page. */
+  protected async openSource(source: Source): Promise<void> {
+    try {
+      await this.api.openFile(source.documentId, source.page);
+    } catch {
+      // The tab is closed again; nothing else to do.
+    }
   }
 }

@@ -32,7 +32,7 @@
         <tbody>
           @for (doc of documents(); track doc.id) {
             <tr>
-              <td><a [href]="api.fileUrl(doc.id)" target="_blank" rel="noopener">{{ doc.fileName }}</a></td>
+              <td><button type="button" class="link-button" (click)="open(doc)">{{ doc.fileName }}</button></td>
               <td>
                 <span class="status" [class]="doc.status.toLowerCase()">{{ doc.status }}</span>
                 @if (doc.error) {

@@ -1,0 +1,52 @@
+<div class="auth-card">
+  <div class="auth-brand">
+    <span class="logo" aria-hidden="true">In</span>
+    <span class="auth-name">InWiki</span>
+  </div>
+
+  @if (mode() === 'loading') {
+    <p class="muted">Loading…</p>
+  } @else {
+    @if (mode() === 'setup') {
+      <h1>Set up InWiki</h1>
+      <p class="muted">Create the first account. It will be the CEO account, which can add documents and invite everyone else.</p>
+    } @else {
+      <h1>Sign in</h1>
+      <p class="muted">Use the email and password your company gave you.</p>
+    }
+
+    <form class="form" (ngSubmit)="submit()">
+      @if (mode() === 'setup') {
+        <label class="field">
+          <span>Your name</span>
+          <input name="name" [(ngModel)]="name" autocomplete="name" required maxlength="100" />
+        </label>
+      }
+      <label class="field">
+        <span>Email</span>
+        <input name="email" type="email" [(ngModel)]="email" autocomplete="username" required />
+      </label>
+      <label class="field">
+        <span>Password</span>
+        <input name="password" type="password" [(ngModel)]="password" required
+               [attr.autocomplete]="mode() === 'setup' ? 'new-password' : 'current-password'"
+               [attr.minlength]="mode() === 'setup' ? 8 : null" />
+      </label>
+      @if (mode() === 'setup') {
+        <label class="field">
+          <span>Confirm password</span>
+          <input name="confirm" type="password" [(ngModel)]="confirm" autocomplete="new-password" required minlength="8" />
+          <span class="muted">At least 8 characters.</span>
+        </label>
+      }
+
+      @if (error(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+      }
+
+      <button type="submit" class="primary" [disabled]="busy()">
+        {{ busy() ? 'Please wait…' : mode() === 'setup' ? 'Create account' : 'Sign in' }}
+      </button>
+    </form>
+  }
+</div>

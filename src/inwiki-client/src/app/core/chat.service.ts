@@ -1,4 +1,5 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
+import { AuthService } from './auth.service';
 import { ChatEvent, ChatTurn } from './models';
 
 /**
@@ -8,13 +9,19 @@ import { ChatEvent, ChatTurn } from './models';
  */
 @Injectable({ providedIn: 'root' })
 export class ChatService {
+  private readonly auth = inject(AuthService);
+
   async *ask(question: string, history: ChatTurn[], signal?: AbortSignal): AsyncGenerator<ChatEvent> {
     const response = await fetch('/api/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.auth.token()}` },
       body: JSON.stringify({ question, history }),
       signal,
     });
+    if (response.status === 401) {
+      this.auth.signOut();
+      throw new Error('Your sign-in has expired. Please sign in again.');
+    }
     if (!response.ok || !response.body) {
       throw new Error(`Chat request failed with status ${response.status}`);
     }

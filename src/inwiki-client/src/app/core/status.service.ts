@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { ApiService } from './api.service';
 import { AiStatus } from './models';
@@ -11,6 +12,13 @@ export class StatusService {
   readonly status = signal<AiStatus | null>(null);
   readonly unreachable = signal(false);
 
+  /** Stops polling, for example after signing out. */
+  stop(): void {
+    clearTimeout(this.timer);
+    this.status.set(null);
+    this.unreachable.set(false);
+  }
+
   async refresh(): Promise<void> {
     clearTimeout(this.timer);
     try {
@@ -18,7 +26,9 @@ export class StatusService {
       this.status.set(status);
       this.unreachable.set(false);
       if (status.ready) return;
-    } catch {
+    } catch (error) {
+      // 401 means signed out (the interceptor handles it): stop instead of retrying.
+      if (error instanceof HttpErrorResponse && error.status === 401) return;
       this.unreachable.set(true);
     }
     this.timer = setTimeout(() => this.refresh(), 3000);

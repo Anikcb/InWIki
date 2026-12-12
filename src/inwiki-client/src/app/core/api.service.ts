@@ -30,7 +30,22 @@ export class ApiService {
     return firstValueFrom(this.http.delete<void>(`/api/documents/${id}`));
   }
 
-  fileUrl(documentId: string, page?: number | null): string {
-    return `/api/documents/${documentId}/file` + (page ? `#page=${page}` : '');
+  /**
+   * Opens the original file in a new tab. A plain link can't send the sign-in token,
+   * so the file is downloaded with it and shown from a temporary blob URL.
+   */
+  async openFile(documentId: string, page?: number | null): Promise<void> {
+    // Open the tab now, while the click still counts as a user action, so popup blockers allow it.
+    const tab = window.open('', '_blank');
+    try {
+      const blob = await firstValueFrom(this.http.get(`/api/documents/${documentId}/file`, { responseType: 'blob' }));
+      const url = URL.createObjectURL(blob);
+      if (tab) tab.location.href = url + (page ? `#page=${page}` : '');
+      else window.location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      tab?.close();
+      throw error;
+    }
   }
 }

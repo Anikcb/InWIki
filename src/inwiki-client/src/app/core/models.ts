@@ -44,3 +44,29 @@ export type ChatEvent =
   | { type: 'token'; data: string }
   | { type: 'done'; data: number[] }
   | { type: 'error'; data: string };
+
+export type UserRole = 'Ceo' | 'Cto' | 'Hr' | 'Employee';
+
+export const ROLES: UserRole[] = ['Ceo', 'Cto', 'Hr', 'Employee'];
+
+const ROLE_LABELS: Record<UserRole, string> = { Ceo: 'CEO', Cto: 'CTO', Hr: 'HR', Employee: 'Employee' };
+
+export function roleLabel(role: UserRole): string {
+  return ROLE_LABELS[role] ?? role;
+}
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  /** CEO, CTO and HR: may manage documents and users. */
+  isOwner: boolean;
+  createdAt: string;
+}
+
+export interface LoginResponse {
+  token: string;
+  expiresAt: string;
+  user: User;
+}

@@ -10,7 +10,11 @@
     @if (messages().length === 0) {
       <div class="empty">
         @if (readyDocuments() === 0) {
-          <p>No documents yet. <a routerLink="/documents">Upload your first document</a> to start asking questions.</p>
+          @if (auth.isOwner()) {
+            <p>No documents yet. <a routerLink="/documents">Upload your first document</a> to start asking questions.</p>
+          } @else {
+            <p>No documents yet. Your CEO, CTO or HR team will add company documents soon.</p>
+          }
         } @else if (readyDocuments() !== null) {
           <p>Searching {{ readyDocuments() }} {{ readyDocuments() === 1 ? 'document' : 'documents' }}. Try asking:</p>
           <div class="chips">
@@ -78,10 +82,13 @@
       <span class="muted">{{ location(source) }}</span>
     </div>
     <blockquote class="excerpt">{{ source.text }}</blockquote>
-    <a class="open-link" [href]="api.fileUrl(source.documentId, source.page)" target="_blank" rel="noopener">
-      Open full document
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M9 7h8v8"></path></svg>
-    </a>
+    <!-- Only owners can open whole documents. Employees see just the cited passage. -->
+    @if (auth.isOwner()) {
+      <button type="button" class="open-link" (click)="openSource(source)">
+        Open full document
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M9 7h8v8"></path></svg>
+      </button>
+    }
     @if (shownSources().length > 1) {
       <div class="also">
         <span class="label">{{ selectedMessage()!.cited.length > 0 ? 'Also cited' : 'Also related' }}</span>

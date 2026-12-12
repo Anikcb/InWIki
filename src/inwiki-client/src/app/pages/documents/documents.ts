@@ -12,7 +12,7 @@ import { StatusBanner } from '../../shared/status-banner';
   host: { class: 'page' },
 })
 export class Documents implements OnInit, OnDestroy {
-  protected readonly api = inject(ApiService);
+  private readonly api = inject(ApiService);
   private readonly statusService = inject(StatusService);
   private timer?: ReturnType<typeof setInterval>;
 
@@ -77,6 +77,14 @@ export class Documents implements OnInit, OnDestroy {
       this.statusService.refresh();
     } catch {
       // The status banner already says when the API can't be reached.
+    }
+  }
+
+  protected async open(doc: InWikiDocument): Promise<void> {
+    try {
+      await this.api.openFile(doc.id);
+    } catch {
+      this.errors.set([`Couldn’t open ${doc.fileName}.`]);
     }
   }
 }
