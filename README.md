@@ -4,7 +4,7 @@
 
 It uses **Retrieval-Augmented Generation (RAG)**. It runs fully locally with free, open models, so no data leaves your machine.
 
-Built with **ASP.NET Core 10, Blazor, Qdrant, Ollama, EF Core and Docker**.
+Built with an **ASP.NET Core 10 Web API**, an **Angular 22** frontend, **Qdrant**, **Ollama**, **EF Core** and **Docker**.
 
 ## Features
 
@@ -12,7 +12,7 @@ Built with **ASP.NET Core 10, Blazor, Qdrant, Ollama, EF Core and Docker**.
 - **Source viewer:** click a citation to see the exact passage, the file and page, and open the original document.
 - **No guessing:** if nothing relevant is found, InWiki says so instead of making up an answer.
 - **Follow-up questions:** the conversation history is used, so "and for part-time staff?" works.
-- **Streaming answers** that appear word by word.
+- **Streaming answers** that appear word by word, sent from the API as Server-Sent Events.
 - **Document management:** upload PDF, TXT and Markdown files, follow their processing status, retry failures and delete documents.
 - **Background ingestion:** uploads return immediately while a worker chunks and embeds them.
 - **One-command setup** with Docker Compose. The AI models download automatically on first start.
@@ -45,14 +45,14 @@ flowchart LR
 
 | Part | Technology |
 |---|---|
-| Web UI | Blazor (interactive server rendering) |
-| Backend | ASP.NET Core 10, background services, `System.Threading.Channels` |
+| Frontend | Angular 22 (standalone components, signals, lazy-loaded routes) |
+| Backend | ASP.NET Core 10 minimal Web API, Server-Sent Events, OpenAPI, background services, `System.Threading.Channels` |
 | AI abstractions | `Microsoft.Extensions.AI` (`IChatClient`, `IEmbeddingGenerator`) |
 | LLM and embeddings | Ollama running `llama3.2` and `nomic-embed-text` |
 | Vector database | Qdrant (cosine similarity, payload index) |
 | Metadata | EF Core with SQLite |
 | PDF text extraction | PdfPig |
-| Tests | xUnit |
+| Tests | xUnit (backend), Vitest (frontend) |
 | Deployment | Docker and Docker Compose |
 
 ## Getting started
@@ -65,7 +65,7 @@ You need Docker Desktop.
 docker compose up -d --build
 ```
 
-Open **http://localhost:8080**. On the first start InWiki downloads the AI models (about 2.3 GB). A banner shows the progress.
+Open **http://localhost:8080**. The API serves the built Angular app from the same address. On the first start InWiki downloads the AI models (about 2.3 GB). A banner shows the progress.
 
 > **Mac tip:** Docker on macOS can't use the GPU, so models run on the CPU and answers are slower. For faster answers, install [Ollama](https://ollama.com) natively and point InWiki at it:
 >
@@ -73,16 +73,29 @@ Open **http://localhost:8080**. On the first start InWiki downloads the AI model
 > OLLAMA_URL=http://host.docker.internal:11434 docker compose up -d --build web qdrant
 > ```
 
-### Option 2: run the app with `dotnet run` (for development)
+### Option 2: run the API and Angular separately (for development)
 
-Start only Qdrant and Ollama in Docker (or use a native Ollama), then run the app:
+You need the .NET 10 SDK and Node.js 22 or later. Start Qdrant and Ollama in Docker (or use a native Ollama):
 
 ```bash
 docker compose up -d qdrant ollama
-dotnet run --project src/InWiki.Web
 ```
 
-Open **http://localhost:5044**.
+Run the API (http://localhost:5044):
+
+```bash
+dotnet run --project src/InWiki.Api
+```
+
+In a second terminal, run the Angular dev server (http://localhost:4200). It forwards `/api` calls to the API through `proxy.conf.json`:
+
+```bash
+cd src/inwiki-client
+npm install
+npm start
+```
+
+Open **http://localhost:4200**.
 
 ### Try it
 
@@ -92,9 +105,23 @@ Open **http://localhost:5044**.
 
 The Qdrant dashboard at http://localhost:6333/dashboard shows the stored chunks.
 
+## API
+
+| Method | Route | What it does |
+|---|---|---|
+| `GET` | `/api/status` | Whether the AI models are ready, and how many documents are ready |
+| `GET` | `/api/documents` | List documents and their processing status |
+| `POST` | `/api/documents` | Upload files (multipart form, field `files`) |
+| `POST` | `/api/documents/{id}/retry` | Process a failed document again |
+| `DELETE` | `/api/documents/{id}` | Delete a document, its file and its vectors |
+| `GET` | `/api/documents/{id}/file` | Open the original file |
+| `POST` | `/api/chat` | Ask a question. Streams Server-Sent Events: `sources`, then `token`s, then `done` (cited numbers) or `error` |
+
+The OpenAPI description is at `/openapi/v1.json`.
+
 ## Configuration
 
-Settings are in `src/InWiki.Web/appsettings.json`. Any of them can be overridden with environment variables, for example `InWiki__ChatModel=llama3.1`.
+Settings are in `src/InWiki.Api/appsettings.json`. Any of them can be overridden with environment variables, for example `InWiki__ChatModel=llama3.1`.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -116,9 +143,12 @@ src/
     Ingestion/          Text extraction, chunking, ingestion pipeline
     Retrieval/          Embeddings and the Qdrant vector store
     Chat/               Prompt building, answer parsing, RAG chat service
-  InWiki.Web/           Blazor app
-    Components/         Layout, Ask page, Documents page
+  InWiki.Api/           ASP.NET Core Web API
+    Endpoints/          Document, chat and status endpoints
     Services/           Background ingestion worker, model setup, document service
+  inwiki-client/        Angular frontend
+    src/app/core/       API and streaming chat services, citation parser
+    src/app/pages/      Ask page and Documents page
 tests/
   InWiki.Tests/         Unit tests for chunking, prompts and citation parsing
 ```
@@ -127,6 +157,10 @@ tests/
 
 ```bash
 dotnet test
+```
+
+```bash
+cd src/inwiki-client && npm test -- --watch=false
 ```
 
 ## Roadmap
