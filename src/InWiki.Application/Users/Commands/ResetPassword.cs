@@ -6,7 +6,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace InWiki.Application.Users.Commands;
 
-/// <summary>An admin sets a new password for someone, for example when they forgot theirs.</summary>
+/// <summary>
+/// An admin sets a new password for someone, for example when email isn't set up. It signs them out
+/// everywhere and cancels their open invitation and reset links.
+/// </summary>
 public sealed record ResetPasswordCommand(Guid UserId, string NewPassword) : ICommand<Result>;
 
 internal sealed class ResetPasswordValidator : IValidator<ResetPasswordCommand>
@@ -23,8 +26,9 @@ internal sealed class ResetPasswordHandler(IDbContextFactory<InWikiDbContext> db
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == command.UserId, ct);
         if (user is null) return Error.NotFound("User not found.");
 
-        user.PasswordHash = hasher.HashPassword(user, command.NewPassword);
+        UserRules.SetPassword(user, command.NewPassword, hasher);
         await db.SaveChangesAsync(ct);
+        await db.UserTokens.Where(t => t.UserId == user.Id && t.UsedAt == null).ExecuteDeleteAsync(ct);
         return Result.Success();
     }
 }

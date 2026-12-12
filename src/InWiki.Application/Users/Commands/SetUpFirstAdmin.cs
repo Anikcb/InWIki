@@ -8,7 +8,7 @@ namespace InWiki.Application.Users.Commands;
 
 /// <summary>Creates the first account, as Admin. Needs the one-time setup code and only works while there are no users.</summary>
 public sealed record SetUpFirstAdminCommand(string SetupCode, string Name, string? JobTitle, string Email, string Password)
-    : ICommand<Result<UserResponse>>;
+    : ICommand<Result<SignedInUser>>;
 
 internal sealed class SetUpFirstAdminValidator : IValidator<SetUpFirstAdminCommand>
 {
@@ -23,12 +23,12 @@ internal sealed class SetUpFirstAdminValidator : IValidator<SetUpFirstAdminComma
 internal sealed class SetUpFirstAdminHandler(
     IDbContextFactory<InWikiDbContext> dbFactory,
     SetupCodeService setupCodes,
-    IPasswordHasher<User> hasher) : ICommandHandler<SetUpFirstAdminCommand, Result<UserResponse>>
+    IPasswordHasher<User> hasher) : ICommandHandler<SetUpFirstAdminCommand, Result<SignedInUser>>
 {
     // Two setup requests at the same moment must not both create an admin.
     private static readonly SemaphoreSlim SetupLock = new(1, 1);
 
-    public async Task<Result<UserResponse>> HandleAsync(SetUpFirstAdminCommand command, CancellationToken ct)
+    public async Task<Result<SignedInUser>> HandleAsync(SetUpFirstAdminCommand command, CancellationToken ct)
     {
         await SetupLock.WaitAsync(ct);
         try
@@ -43,7 +43,7 @@ internal sealed class SetUpFirstAdminHandler(
             await db.SaveChangesAsync(ct);
 
             setupCodes.Complete();
-            return UserResponse.From(user);
+            return new SignedInUser(UserResponse.From(user), user.SecurityStamp);
         }
         finally
         {

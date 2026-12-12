@@ -52,6 +52,10 @@ builder.Services.AddSingleton<RagChatService>();
 
 // CQRS: commands, queries, their handlers and validators, and the dispatcher (ISender).
 builder.Services.AddApplication();
+
+// Email for invitations and password resets, through the company's mail server.
+builder.Services.AddSingleton<InWiki.Application.Email.IEmailSender, SmtpEmailSender>();
+builder.Services.AddHostedService<EmailWorker>();
 builder.Services.AddSingleton(sp => new SetupCodeService(settings, dataPath, sp.GetRequiredService<ILogger<SetupCodeService>>()));
 builder.Services.AddHostedService<AiSetupService>();
 builder.Services.AddHostedService<IngestionWorker>();
@@ -73,17 +77,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     };
     o.Events = new JwtBearerEvents
     {
-        // A token stays valid for hours, so check the account still exists with the same role.
-        // This way a deleted user or a changed role takes effect on the next request.
+        // A token stays valid for hours, so check the account still exists with the same role and
+        // password (security stamp). A removed user, a new role or a new password takes effect at once.
         OnTokenValidated = async context =>
         {
             var sender = context.HttpContext.RequestServices.GetRequiredService<ISender>();
             var id = context.Principal?.FindFirst(TokenService.IdClaim)?.Value;
             var role = context.Principal?.FindFirst(TokenService.RoleClaim)?.Value;
-            var user = Guid.TryParse(id, out var userId)
-                ? await sender.QueryAsync(new GetUserQuery(userId), context.HttpContext.RequestAborted)
+            var stamp = context.Principal?.FindFirst(TokenService.StampClaim)?.Value;
+            var session = Guid.TryParse(id, out var userId)
+                ? await sender.QueryAsync(new GetSessionQuery(userId), context.HttpContext.RequestAborted)
                 : null;
-            if (user is not { IsSuccess: true } || user.Value.Role != role)
+            if (session is null || session.Role != role || session.SecurityStamp != stamp)
             {
                 context.Fail("The account was changed or removed. Please sign in again.");
             }
@@ -121,6 +126,13 @@ using (var scope = app.Services.CreateScope())
     if (!await db.Users.AnyAsync())
     {
         scope.ServiceProvider.GetRequiredService<SetupCodeService>().Prepare();
+    }
+
+    // Checks InWiki:PublicUrl at startup instead of on the first email.
+    scope.ServiceProvider.GetRequiredService<OneTimeLinks>();
+    if (!scope.ServiceProvider.GetRequiredService<InWiki.Application.Email.IEmailSender>().IsConfigured)
+    {
+        app.Logger.LogInformation("Email isn't set up (InWiki:Smtp:Host). Invitations show a link to copy, and \"Forgot password\" links go to this log.");
     }
 }
 

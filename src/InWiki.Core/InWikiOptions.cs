@@ -41,4 +41,28 @@ public sealed class InWikiOptions
 
     /// <summary>How long a sign-in lasts before the user must sign in again.</summary>
     public int TokenLifetimeHours { get; set; } = 8;
+
+    /// <summary>
+    /// The address people use to open InWiki, like https://wiki.example.com. Links in emails
+    /// (invitations, password resets) point here. It is never taken from the request, because a
+    /// forged Host header could otherwise send reset links to another site.
+    /// </summary>
+    public string PublicUrl { get; set; } = "http://localhost:8080";
+
+    /// <summary>Mail server for invitations and password resets. Email is off while Host is empty.</summary>
+    public SmtpOptions Smtp { get; set; } = new();
+}
+
+public sealed class SmtpOptions
+{
+    public string Host { get; set; } = "";
+    public int Port { get; set; } = 587;
+    public string Username { get; set; } = "";
+    public string Password { get; set; } = "";
+
+    /// <summary>The sender, like "InWiki &lt;inwiki@example.com&gt;". Defaults to Username.</summary>
+    public string From { get; set; } = "";
+
+    /// <summary>Auto, StartTls, SslOnConnect or None. Auto picks what the port usually uses.</summary>
+    public string Security { get; set; } = "Auto";
 }

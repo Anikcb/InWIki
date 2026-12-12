@@ -9,6 +9,12 @@ export const routes: Routes = [
     title: 'Sign in · InWiki',
   },
   {
+    // Opened from an invitation or password reset email. Works signed in or not.
+    path: 'set-password',
+    loadComponent: () => import('./pages/set-password/set-password').then((m) => m.SetPassword),
+    title: 'Choose a password · InWiki',
+  },
+  {
     path: '',
     canActivate: [signedInGuard],
     loadComponent: () => import('./pages/ask/ask').then((m) => m.Ask),

@@ -6,8 +6,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace InWiki.Application.Users.Commands;
 
-/// <summary>A signed-in user changes their own password. They must know the current one.</summary>
-public sealed record ChangeOwnPasswordCommand(Guid UserId, string CurrentPassword, string NewPassword) : ICommand<Result>;
+/// <summary>
+/// A signed-in user changes their own password. They must know the current one. Their other sessions
+/// are signed out; this one gets a new sign-in token.
+/// </summary>
+public sealed record ChangeOwnPasswordCommand(Guid UserId, string CurrentPassword, string NewPassword) : ICommand<Result<SignedInUser>>;
 
 internal sealed class ChangeOwnPasswordValidator : IValidator<ChangeOwnPasswordCommand>
 {
@@ -15,9 +18,9 @@ internal sealed class ChangeOwnPasswordValidator : IValidator<ChangeOwnPasswordC
 }
 
 internal sealed class ChangeOwnPasswordHandler(IDbContextFactory<InWikiDbContext> dbFactory, IPasswordHasher<User> hasher)
-    : ICommandHandler<ChangeOwnPasswordCommand, Result>
+    : ICommandHandler<ChangeOwnPasswordCommand, Result<SignedInUser>>
 {
-    public async Task<Result> HandleAsync(ChangeOwnPasswordCommand command, CancellationToken ct)
+    public async Task<Result<SignedInUser>> HandleAsync(ChangeOwnPasswordCommand command, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == command.UserId, ct);
@@ -27,8 +30,8 @@ internal sealed class ChangeOwnPasswordHandler(IDbContextFactory<InWikiDbContext
         if (hasher.VerifyHashedPassword(user, user.PasswordHash, command.CurrentPassword ?? "") == PasswordVerificationResult.Failed)
             return Error.Validation("Your current password is wrong.");
 
-        user.PasswordHash = hasher.HashPassword(user, command.NewPassword);
+        UserRules.SetPassword(user, command.NewPassword, hasher);
         await db.SaveChangesAsync(ct);
-        return Result.Success();
+        return new SignedInUser(UserResponse.From(user), user.SecurityStamp);
     }
 }

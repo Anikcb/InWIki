@@ -12,6 +12,19 @@
 
   <section class="card wide">
     <h2>Add a user</h2>
+    <fieldset class="choice">
+      <legend class="visually-hidden">How they get their password</legend>
+      <label>
+        <input type="radio" name="access" value="invite" [(ngModel)]="access" />
+        {{ emailEnabled() ? 'Email them an invitation' : 'Create an invitation link' }}
+        <span class="muted">They choose their own password</span>
+      </label>
+      <label>
+        <input type="radio" name="access" value="password" [(ngModel)]="access" />
+        Set a password now
+        <span class="muted">You share it with them</span>
+      </label>
+    </fieldset>
     <form class="form-row" (ngSubmit)="add()">
       <label class="field">
         <span>Name</span>
@@ -33,11 +46,15 @@
           }
         </select>
       </label>
-      <label class="field">
-        <span>Password</span>
-        <input name="password" type="password" [(ngModel)]="password" required minlength="8" autocomplete="new-password" />
-      </label>
-      <button type="submit" class="primary" [disabled]="saving()">{{ saving() ? 'Adding…' : 'Add user' }}</button>
+      @if (access === 'password') {
+        <label class="field">
+          <span>Password</span>
+          <input name="password" type="password" [(ngModel)]="password" required minlength="8" autocomplete="new-password" />
+        </label>
+      }
+      <button type="submit" class="primary" [disabled]="saving()">
+        {{ saving() ? 'Adding…' : access === 'invite' ? (emailEnabled() ? 'Send invitation' : 'Create link') : 'Add user' }}
+      </button>
     </form>
     @if (formError(); as error) {
       <p class="error" role="alert">{{ error }}</p>
@@ -46,6 +63,15 @@
 
   @if (message(); as m) {
     <p [class]="m.error ? 'error' : 'success'" role="status">{{ m.text }}</p>
+  }
+  @if (shareLink(); as share) {
+    <div class="share-link">
+      <label for="share-link">Invitation link for {{ share.name }} (works once, for 7 days)</label>
+      <div class="share-row">
+        <input id="share-link" readonly [value]="share.link" (focus)="$any($event.target).select()" />
+        <button type="button" class="secondary" (click)="copyLink(share.link)">{{ copied() ? 'Copied' : 'Copy link' }}</button>
+      </div>
+    </div>
   }
 
   @if (loaded() && users().length > 0) {
@@ -63,6 +89,7 @@
               <td>
                 {{ user.name }}
                 @if (isMe(user)) { <span class="muted">(you)</span> }
+                @if (!user.passwordSet) { <span class="badge invited" title="Hasn't chosen a password yet">Invited</span> }
               </td>
               <td>
                 <label class="visually-hidden" [for]="'title-' + user.id">Job title of {{ user.name }}</label>
@@ -87,7 +114,10 @@
               <td>
                 @if (!isMe(user)) {
                   <div class="actions">
-                    <button type="button" class="secondary" (click)="resetPassword(user)">Reset password</button>
+                    @if (!user.passwordSet) {
+                      <button type="button" class="secondary" (click)="resendInvitation(user)">Resend invite</button>
+                    }
+                    <button type="button" class="secondary" (click)="resetPassword(user)">{{ user.passwordSet ? 'Reset password' : 'Set password' }}</button>
                     <button type="button" class="secondary" [attr.aria-label]="'Remove ' + user.name" (click)="remove(user)">Remove</button>
                   </div>
                 }

@@ -17,13 +17,15 @@ public sealed class TokenService(SymmetricSecurityKey key, InWikiOptions options
     public const string IdClaim = "sub";
     public const string NameClaim = "name";
     public const string RoleClaim = "role";
+    public const string StampClaim = "stamp";
 
     private readonly JsonWebTokenHandler handler = new();
 
     public SymmetricSecurityKey Key => key;
 
-    public (string Token, DateTime ExpiresAt) CreateToken(UserResponse user)
+    public (string Token, DateTime ExpiresAt) CreateToken(SignedInUser signedIn)
     {
+        var user = signedIn.User;
         var expiresAt = DateTime.UtcNow.AddHours(options.TokenLifetimeHours);
         var token = handler.CreateToken(new SecurityTokenDescriptor
         {
@@ -37,6 +39,8 @@ public sealed class TokenService(SymmetricSecurityKey key, InWikiOptions options
                 [NameClaim] = user.Name,
                 ["email"] = user.Email,
                 [RoleClaim] = user.Role,
+                // Changes with the password, so a new password signs out older tokens.
+                [StampClaim] = signedIn.SecurityStamp,
             },
         });
         return (token, expiresAt);

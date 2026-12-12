@@ -1,4 +1,5 @@
 using InWiki.Application;
+using InWiki.Application.Email;
 using InWiki.Application.Messaging;
 using InWiki.Application.Users;
 using InWiki.Core;
@@ -27,6 +28,7 @@ public sealed class ApplicationFixture : IAsyncDisposable
         services.AddSingleton(Microsoft.Extensions.Options.Options.Create(options));
         services.AddDbContextFactory<InWikiDbContext>(o => o.UseSqlite($"Data Source={Path.Combine(DataPath, "test.db")};Pooling=False"));
         services.AddSingleton(new SetupCodeService(options, DataPath, NullLogger<SetupCodeService>.Instance));
+        services.AddSingleton<IEmailSender>(Email);
         services.AddApplication();
         Services = services;
         provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
@@ -36,6 +38,9 @@ public sealed class ApplicationFixture : IAsyncDisposable
     }
 
     public string DataPath { get; }
+
+    /// <summary>Records emails instead of sending them. Set IsConfigured to false to test without email.</summary>
+    public FakeEmailSender Email { get; } = new();
     public IServiceCollection Services { get; }
 
     /// <summary>A sender in its own scope, like one HTTP request.</summary>
@@ -47,5 +52,19 @@ public sealed class ApplicationFixture : IAsyncDisposable
     {
         await provider.DisposeAsync();
         Directory.Delete(DataPath, recursive: true);
+    }
+}
+
+public sealed class FakeEmailSender : IEmailSender
+{
+    public bool IsConfigured { get; set; } = true;
+    public bool Fail { get; set; }
+    public List<EmailMessage> Sent { get; } = [];
+
+    public Task SendAsync(EmailMessage message, CancellationToken ct)
+    {
+        if (Fail) throw new InvalidOperationException("Mail server said no.");
+        Sent.Add(message);
+        return Task.CompletedTask;
     }
 }

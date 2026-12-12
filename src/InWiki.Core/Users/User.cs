@@ -35,9 +35,21 @@ public sealed class User
     /// <summary>Optional, for display only, like "CEO" or "HR Manager". It gives no permissions.</summary>
     public string? JobTitle { get; set; }
 
+    /// <summary>Empty until an invited user sets their password from the invitation email.</summary>
     public string PasswordHash { get; set; } = "";
+
+    /// <summary>
+    /// Changes whenever the password changes. Sign-in tokens carry it, so a password change or
+    /// reset signs out every other session of this account.
+    /// </summary>
+    public string SecurityStamp { get; set; } = NewSecurityStamp();
     public UserRole Role { get; set; } = UserRole.Member;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+    /// <summary>False for an invited user who hasn't set a password yet.</summary>
+    public bool HasPassword => PasswordHash.Length > 0;
+
     public static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
+
+    public static string NewSecurityStamp() => Guid.NewGuid().ToString("N");
 }

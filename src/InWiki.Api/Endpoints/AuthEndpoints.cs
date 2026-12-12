@@ -10,6 +10,9 @@ namespace InWiki.Api.Endpoints;
 public sealed record LoginRequest(string Email, string Password);
 public sealed record SetupRequest(string SetupCode, string Name, string? JobTitle, string Email, string Password);
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+public sealed record ForgotPasswordRequest(string Email);
+public sealed record PasswordLinkRequest(string Token);
+public sealed record SetPasswordRequest(string Token, string Password);
 public sealed record LoginResponse(string Token, DateTime ExpiresAt, UserResponse User);
 
 public static class Policies
@@ -42,13 +45,29 @@ public static class AuthEndpoints
         group.MapPost("/setup", async (SetupRequest request, ISender sender, TokenService tokens, CancellationToken ct) =>
         {
             var command = new SetUpFirstAdminCommand(request.SetupCode, request.Name, request.JobTitle, request.Email, request.Password);
-            return (await sender.SendAsync(command, ct)).Match(user => Results.Ok(SignedIn(user, tokens)));
+            return (await sender.SendAsync(command, ct)).Match(signedIn => Results.Ok(SignedIn(signedIn, tokens)));
         })
         .RequireRateLimiting(Policies.SignInLimit);
 
         group.MapPost("/login", async (LoginRequest request, ISender sender, TokenService tokens, CancellationToken ct) =>
             (await sender.SendAsync(new SignInCommand(request.Email, request.Password), ct))
-                .Match(user => Results.Ok(SignedIn(user, tokens))))
+                .Match(signedIn => Results.Ok(SignedIn(signedIn, tokens))))
+        .RequireRateLimiting(Policies.SignInLimit);
+
+        // "Forgot password?". Always answers the same, whether or not the email has an account.
+        group.MapPost("/forgot-password", async (ForgotPasswordRequest request, ISender sender, CancellationToken ct) =>
+            (await sender.SendAsync(new RequestPasswordResetCommand(request.Email), ct)).Match(Results.NoContent))
+        .RequireRateLimiting(Policies.SignInLimit);
+
+        // The link's secret is sent in the body (not the URL), so it stays out of logs.
+        group.MapPost("/password-link", async (PasswordLinkRequest request, ISender sender, CancellationToken ct) =>
+            (await sender.QueryAsync(new CheckPasswordLinkQuery(request.Token), ct)).Match(Results.Ok))
+        .RequireRateLimiting(Policies.SignInLimit);
+
+        // Choose a password from an invitation or reset link, and sign in.
+        group.MapPost("/set-password", async (SetPasswordRequest request, ISender sender, TokenService tokens, CancellationToken ct) =>
+            (await sender.SendAsync(new SetPasswordWithLinkCommand(request.Token, request.Password), ct))
+                .Match(signedIn => Results.Ok(SignedIn(signedIn, tokens))))
         .RequireRateLimiting(Policies.SignInLimit);
 
         group.MapGet("/me", async (ClaimsPrincipal principal, ISender sender, CancellationToken ct) =>
@@ -58,16 +77,17 @@ public static class AuthEndpoints
         })
         .RequireAuthorization();
 
-        group.MapPost("/password", async (ChangePasswordRequest request, ClaimsPrincipal principal, ISender sender, CancellationToken ct) =>
+        // Returns a new sign-in token: the new password signs out every other session.
+        group.MapPost("/password", async (ChangePasswordRequest request, ClaimsPrincipal principal, ISender sender, TokenService tokens, CancellationToken ct) =>
             (await sender.SendAsync(new ChangeOwnPasswordCommand(principal.GetUserId(), request.CurrentPassword, request.NewPassword), ct))
-                .Match(Results.NoContent))
+                .Match(signedIn => Results.Ok(SignedIn(signedIn, tokens))))
         .RequireAuthorization()
         .RequireRateLimiting(Policies.SignInLimit);
     }
 
-    private static LoginResponse SignedIn(UserResponse user, TokenService tokens)
+    private static LoginResponse SignedIn(SignedInUser signedIn, TokenService tokens)
     {
-        var (token, expiresAt) = tokens.CreateToken(user);
-        return new LoginResponse(token, expiresAt, user);
+        var (token, expiresAt) = tokens.CreateToken(signedIn);
+        return new LoginResponse(token, expiresAt, signedIn.User);
     }
 }

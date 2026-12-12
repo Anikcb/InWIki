@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { LoginResponse, User } from './models';
+import { LoginResponse, PasswordLink, SetupStatus, User } from './models';
 
 interface Session {
   token: string;
@@ -30,9 +30,22 @@ export class AuthService {
     this.restore();
   }
 
-  async isSetupRequired(): Promise<boolean> {
-    const result = await firstValueFrom(this.http.get<{ setupRequired: boolean }>('/api/auth/setup'));
-    return result.setupRequired;
+  getSetupStatus(): Promise<SetupStatus> {
+    return firstValueFrom(this.http.get<SetupStatus>('/api/auth/setup'));
+  }
+
+  /** Asks for a password reset email. The API answers the same whether or not the account exists. */
+  requestPasswordReset(email: string): Promise<void> {
+    return firstValueFrom(this.http.post<void>('/api/auth/forgot-password', { email }));
+  }
+
+  checkPasswordLink(token: string): Promise<PasswordLink> {
+    return firstValueFrom(this.http.post<PasswordLink>('/api/auth/password-link', { token }));
+  }
+
+  /** Chooses a password from an invitation or reset link, and signs in. */
+  async setPasswordWithLink(token: string, password: string): Promise<void> {
+    this.start(await firstValueFrom(this.http.post<LoginResponse>('/api/auth/set-password', { token, password })));
   }
 
   async setUp(setupCode: string, name: string, jobTitle: string, email: string, password: string): Promise<void> {
@@ -58,8 +71,9 @@ export class AuthService {
     }
   }
 
-  changePassword(currentPassword: string, newPassword: string): Promise<void> {
-    return firstValueFrom(this.http.post<void>('/api/auth/password', { currentPassword, newPassword }));
+  /** Changes the password. Other sessions are signed out; this one gets a new token. */
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    this.start(await firstValueFrom(this.http.post<LoginResponse>('/api/auth/password', { currentPassword, newPassword })));
   }
 
   signOut(redirect = true): void {

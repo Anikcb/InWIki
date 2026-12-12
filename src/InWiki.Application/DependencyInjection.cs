@@ -1,6 +1,8 @@
 using InWiki.Application.Documents;
+using InWiki.Application.Email;
 using InWiki.Application.Messaging;
 using InWiki.Application.Status;
+using InWiki.Application.Users;
 using InWiki.Core.Users;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,6 +29,9 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
         services.AddSingleton<IngestionQueue>();
         services.AddSingleton<AiStatus>();
+        services.AddSingleton<EmailQueue>();
+        services.AddSingleton<OneTimeLinks>();
+        services.AddTransient<Users.Commands.InvitationSender>();
 
         // Behaviors run in this order around every command and query: log, then validate.
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(LoggingBehavior<,>));

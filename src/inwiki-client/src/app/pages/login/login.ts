@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService, errorMessage } from '../../core/auth.service';
 
-type Mode = 'loading' | 'setup' | 'signin';
+type Mode = 'loading' | 'setup' | 'signin' | 'forgot' | 'forgot-sent';
 
 @Component({
   selector: 'app-login',
@@ -21,6 +21,7 @@ export class Login implements OnInit {
   protected readonly mode = signal<Mode>('loading');
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+  protected readonly emailEnabled = signal(false);
 
   protected setupCode = '';
   protected name = '';
@@ -31,10 +32,31 @@ export class Login implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      this.mode.set((await this.auth.isSetupRequired()) ? 'setup' : 'signin');
+      const status = await this.auth.getSetupStatus();
+      this.emailEnabled.set(status.emailEnabled);
+      this.mode.set(status.setupRequired ? 'setup' : 'signin');
     } catch (err) {
       this.mode.set('signin');
       this.error.set(errorMessage(err));
+    }
+  }
+
+  protected show(mode: Mode): void {
+    this.error.set(null);
+    this.password = this.confirm = '';
+    this.mode.set(mode);
+  }
+
+  protected async sendReset(): Promise<void> {
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      await this.auth.requestPasswordReset(this.email);
+      this.mode.set('forgot-sent');
+    } catch (err) {
+      this.error.set(errorMessage(err));
+    } finally {
+      this.busy.set(false);
     }
   }
 

@@ -6,6 +6,31 @@
 
   @if (mode() === 'loading') {
     <p class="muted">Loading…</p>
+  } @else if (mode() === 'forgot') {
+    <h1>Forgot your password?</h1>
+    @if (emailEnabled()) {
+      <p class="muted">Enter your email. If it has an InWiki account, we’ll send you a link to choose a new password.</p>
+      <form class="form" (ngSubmit)="sendReset()">
+        <label class="field">
+          <span>Email</span>
+          <input name="email" type="email" [(ngModel)]="email" autocomplete="username" required />
+        </label>
+        @if (error(); as message) {
+          <p class="error" role="alert">{{ message }}</p>
+        }
+        <button type="submit" class="primary" [disabled]="busy()">{{ busy() ? 'Please wait…' : 'Send reset link' }}</button>
+      </form>
+    } @else {
+      <p class="muted">Email isn’t set up for this InWiki, so it can’t send reset links. Ask your company’s InWiki admin to reset your password on the Users page.</p>
+    }
+    <p class="auth-help"><button type="button" class="link-button" (click)="show('signin')">Back to sign in</button></p>
+  } @else if (mode() === 'forgot-sent') {
+    <h1>Check your email</h1>
+    <p class="muted">
+      If <strong>{{ email }}</strong> has an InWiki account, a link to choose a new password is on its way.
+      It works once and expires in 1 hour. Also check your spam folder.
+    </p>
+    <p class="auth-help"><button type="button" class="link-button" (click)="show('signin')">Back to sign in</button></p>
   } @else {
     @if (mode() === 'setup') {
       <h1>Set up InWiki</h1>
@@ -63,6 +88,7 @@
     </form>
 
     @if (mode() === 'signin') {
+      <p class="forgot-link"><button type="button" class="link-button" (click)="show('forgot')">Forgot your password?</button></p>
       <p class="muted auth-help">
         Don’t have an account? Accounts are created by your company’s InWiki admin. Ask them to add you.
       </p>

@@ -14,7 +14,7 @@ internal sealed class GetUserHandler(IDbContextFactory<InWikiDbContext> dbFactor
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var user = await db.Users
             .Where(u => u.Id == query.UserId)
-            .Select(u => UserResponse.Create(u.Id, u.Name, u.Email, u.JobTitle, u.Role, u.CreatedAt))
+            .Select(u => UserResponse.Create(u.Id, u.Name, u.Email, u.JobTitle, u.Role, u.PasswordHash != "", u.CreatedAt))
             .FirstOrDefaultAsync(ct);
         return user is null ? Error.NotFound("User not found.") : user;
     }

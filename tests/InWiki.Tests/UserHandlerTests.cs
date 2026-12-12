@@ -24,7 +24,7 @@ public sealed class UserHandlerTests : IAsyncLifetime
     {
         var result = await app.Sender().SendAsync(new SetUpFirstAdminCommand(setupCode, "Ivy", "IT Manager", "Ivy@Test.test", "password-1"));
         Assert.True(result.IsSuccess, result.Error?.Message);
-        return result.Value;
+        return result.Value.User;
     }
 
     private async Task<UserResponse> AddAsync(string email, UserRole role = UserRole.Member) =>
@@ -39,6 +39,7 @@ public sealed class UserHandlerTests : IAsyncLifetime
 
         var admin = await SetUpAdminAsync();
         Assert.Equal("Admin", admin.Role);
+        Assert.True(admin.PasswordSet);
         Assert.Equal("ivy@test.test", admin.Email);
         Assert.True(admin.CanManageUsers);
         Assert.False((await app.Sender().QueryAsync(new GetSetupStatusQuery())).SetupRequired);
@@ -78,7 +79,7 @@ public sealed class UserHandlerTests : IAsyncLifetime
 
         Assert.Equal(ErrorKind.Unauthorized, wrong.Error?.Kind);
         Assert.Equal(wrong.Error?.Message, unknown.Error?.Message);
-        Assert.Equal("Ivy", right.Value.Name);
+        Assert.Equal("Ivy", right.Value.User.Name);
     }
 
     [Fact]

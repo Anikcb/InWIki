@@ -23,6 +23,7 @@ function signInAs(role: UserRole): void {
       role,
       canManageDocuments: role !== 'Member',
       canManageUsers: role === 'Admin',
+      passwordSet: true,
       createdAt: '',
     },
   };

@@ -11,13 +11,14 @@ public sealed record UserResponse(
     string Role,
     bool CanManageDocuments,
     bool CanManageUsers,
+    bool PasswordSet,
     DateTime CreatedAt)
 {
     public static UserResponse From(User user) =>
-        Create(user.Id, user.Name, user.Email, user.JobTitle, user.Role, user.CreatedAt);
+        Create(user.Id, user.Name, user.Email, user.JobTitle, user.Role, user.HasPassword, user.CreatedAt);
 
     /// <summary>Used by queries to read only these columns, not the whole row.</summary>
-    public static UserResponse Create(Guid id, string name, string email, string? jobTitle, UserRole role, DateTime createdAt) => new(
+    public static UserResponse Create(Guid id, string name, string email, string? jobTitle, UserRole role, bool passwordSet, DateTime createdAt) => new(
         id,
         name,
         email,
@@ -25,6 +26,8 @@ public sealed record UserResponse(
         role.ToString(),
         UserRoles.CanManageDocuments(role),
         UserRoles.CanManageUsers(role),
+        // False while an invited user hasn't chosen a password yet.
+        passwordSet,
         // SQLite returns dates without a kind; mark them UTC so JSON ends with "Z".
         DateTime.SpecifyKind(createdAt, DateTimeKind.Utc));
 }

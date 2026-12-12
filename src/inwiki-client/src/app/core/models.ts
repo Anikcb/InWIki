@@ -75,7 +75,30 @@ export interface User {
   canManageDocuments: boolean;
   /** Admins. */
   canManageUsers: boolean;
+  /** False while an invited user hasn't chosen a password yet. */
+  passwordSet: boolean;
   createdAt: string;
+}
+
+export interface SetupStatus {
+  setupRequired: boolean;
+  /** Whether a mail server is set up for invitations and "forgot password". */
+  emailEnabled: boolean;
+}
+
+/** The result of inviting someone. Without email, `link` is the invitation link to pass on. */
+export interface Invitation {
+  user: User;
+  emailSent: boolean;
+  link: string | null;
+  emailError: string | null;
+}
+
+/** Who an invitation or password reset link is for. */
+export interface PasswordLink {
+  purpose: 'invitation' | 'reset';
+  name: string;
+  email: string;
 }
 
 export interface LoginResponse {

@@ -16,7 +16,7 @@ internal sealed class ListUsersHandler(IDbContextFactory<InWikiDbContext> dbFact
         // Read only the columns the page shows, never the password hash.
         return await db.Users
             .OrderBy(u => u.Name)
-            .Select(u => UserResponse.Create(u.Id, u.Name, u.Email, u.JobTitle, u.Role, u.CreatedAt))
+            .Select(u => UserResponse.Create(u.Id, u.Name, u.Email, u.JobTitle, u.Role, u.PasswordHash != "", u.CreatedAt))
             .ToListAsync(ct);
     }
 }

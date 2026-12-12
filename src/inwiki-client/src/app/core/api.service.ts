@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { AiStatus, InWikiDocument, UploadResult, User, UserRole } from './models';
+import { AiStatus, Invitation, InWikiDocument, UploadResult, User, UserRole } from './models';
 
 /** Calls the InWiki Web API. In development /api is proxied to the .NET app (proxy.conf.json). */
 @Injectable({ providedIn: 'root' })
@@ -64,6 +64,15 @@ export class ApiService {
 
   createUser(user: { name: string; jobTitle: string; email: string; role: UserRole; password: string }): Promise<User> {
     return firstValueFrom(this.http.post<User>('/api/users', user));
+  }
+
+  /** Adds someone without a password and emails them a link to choose their own. */
+  inviteUser(user: { name: string; jobTitle: string; email: string; role: UserRole }): Promise<Invitation> {
+    return firstValueFrom(this.http.post<Invitation>('/api/users/invite', user));
+  }
+
+  resendInvitation(id: string): Promise<Invitation> {
+    return firstValueFrom(this.http.post<Invitation>(`/api/users/${id}/invite`, {}));
   }
 
   updateUser(id: string, changes: { role: UserRole; jobTitle: string | null }): Promise<User> {

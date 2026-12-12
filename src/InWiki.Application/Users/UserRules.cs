@@ -32,11 +32,18 @@ internal static class UserRules
     public static string? CleanJobTitle(string? jobTitle) =>
         string.IsNullOrWhiteSpace(jobTitle) ? null : jobTitle.Trim();
 
-    /// <summary>A new user from validated input, with the password hashed.</summary>
-    public static User NewUser(string name, string? jobTitle, string email, UserRole role, string password, IPasswordHasher<User> hasher)
+    /// <summary>A new user from validated input. Without a password, they set one from an invitation.</summary>
+    public static User NewUser(string name, string? jobTitle, string email, UserRole role, string? password, IPasswordHasher<User> hasher)
     {
         var user = new User { Name = name.Trim(), JobTitle = CleanJobTitle(jobTitle), Email = User.NormalizeEmail(email), Role = role };
-        user.PasswordHash = hasher.HashPassword(user, password);
+        if (password is not null) SetPassword(user, password, hasher);
         return user;
+    }
+
+    /// <summary>Sets a new password and a new security stamp, which signs out the account's other sessions.</summary>
+    public static void SetPassword(User user, string password, IPasswordHasher<User> hasher)
+    {
+        user.PasswordHash = hasher.HashPassword(user, password);
+        user.SecurityStamp = User.NewSecurityStamp();
     }
 }
