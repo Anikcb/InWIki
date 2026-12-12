@@ -17,6 +17,10 @@ public static class PromptBuilder
         - Keep answers short and clear. Use plain sentences or a short list.
         """;
 
+    public const string CitationReminder =
+        "Answer using only the sources above. After every fact, add the number of its source in square brackets, " +
+        "for example: \"Employees get 10 sick days per year [2].\"";
+
     /// <summary>How many earlier messages to include so follow-up questions make sense.</summary>
     public const int HistoryTurns = 6;
 
@@ -37,7 +41,9 @@ public static class PromptBuilder
             prompt.Append($"[{source.Number}] {chunk.FileName}, {location}\n{chunk.Text}\n\n");
         }
 
-        prompt.Append($"Question: {question}");
+        prompt.Append($"Question: {question}\n\n");
+        // Small models forget rules from the system prompt, so repeat the key one next to the question.
+        prompt.Append(CitationReminder);
         messages.Add(new ChatMessage(ChatRole.User, prompt.ToString()));
         return messages;
     }

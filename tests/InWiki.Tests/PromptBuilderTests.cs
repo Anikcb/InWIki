@@ -18,7 +18,8 @@ public class PromptBuilderTests
         var prompt = messages[^1].Text;
         Assert.Contains("[1] Handbook.pdf, page 14\nChunk text 1", prompt);
         Assert.Contains("[2] Handbook.pdf, part 4\nChunk text 2", prompt);
-        Assert.EndsWith("Question: How many days?", prompt);
+        Assert.Contains("Question: How many days?", prompt);
+        Assert.EndsWith(PromptBuilder.CitationReminder, prompt);
     }
 
     [Fact]
