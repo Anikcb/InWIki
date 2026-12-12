@@ -1,0 +1,36 @@
+services:
+  web:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      InWiki__OllamaUrl: ${OLLAMA_URL:-http://ollama:11434}
+      InWiki__QdrantHost: qdrant
+    volumes:
+      - inwiki-data:/app/data
+    depends_on:
+      - qdrant
+      - ollama
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.3
+    ports:
+      - "6333:6333"   # REST API and dashboard: http://localhost:6333/dashboard
+      - "6334:6334"   # gRPC, used by the app
+    volumes:
+      - qdrant-data:/qdrant/storage
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:0.40.22
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  inwiki-data:
+  qdrant-data:
+  ollama-models:
