@@ -428,3 +428,4 @@ FodyWeavers.xsd
 # InWiki local data
 src/InWiki.Web/data/
 .DS_Store
+.claude/

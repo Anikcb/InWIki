@@ -1,0 +1,145 @@
+@page "/documents"
+@rendermode InteractiveServer
+@implements IDisposable
+@inject DocumentService DocumentService
+@inject ILogger<Documents> Logger
+
+<PageTitle>Documents · InWiki</PageTitle>
+
+<main class="docs">
+    <header class="chat-header">
+        <h1>Documents</h1>
+        <p>InWiki answers questions using these files. Upload PDF, TXT or Markdown files up to @(DocumentService.MaxUploadBytes / 1024 / 1024) MB.</p>
+    </header>
+
+    <StatusBanner />
+
+    <label class="upload @(_uploading ? "busy" : "")">
+        <InputFile OnChange="UploadAsync" multiple accept=".pdf,.txt,.md" disabled="@_uploading" class="visually-hidden" />
+        <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M6 10l6-6 6 6"></path><path d="M4 20h16"></path></svg>
+        <span class="upload-title">@(_uploading ? "Uploading…" : "Choose files to upload")</span>
+        <span class="muted">PDF, TXT or MD · they're processed in the background</span>
+    </label>
+
+    @foreach (var error in _errors)
+    {
+        <p class="error" role="alert">@error</p>
+    }
+
+    @if (_documents.Count == 0)
+    {
+        <p class="muted">No documents yet.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>Name</th><th>Status</th><th>Chunks</th><th>Size</th><th>Uploaded</th><th><span class="visually-hidden">Actions</span></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var doc in _documents)
+                    {
+                        <tr>
+                            <td><a href="documents/@doc.Id/file" target="_blank" rel="noopener">@doc.FileName</a></td>
+                            <td>
+                                <span class="status @doc.Status.ToString().ToLowerInvariant()">@doc.Status</span>
+                                @if (doc.Error is not null)
+                                {
+                                    <div class="muted small">@doc.Error</div>
+                                }
+                            </td>
+                            <td>@(doc.Status == DocumentStatus.Ready ? doc.ChunkCount : "–")</td>
+                            <td>@FormatSize(doc.SizeBytes)</td>
+                            <td>@doc.UploadedAt.ToLocalTime().ToString("d MMM yyyy, HH:mm")</td>
+                            <td class="actions">
+                                @if (doc.Status == DocumentStatus.Failed)
+                                {
+                                    <button type="button" class="secondary" @onclick="() => RetryAsync(doc.Id)">Retry</button>
+                                }
+                                <button type="button" class="secondary" disabled="@(doc.Status == DocumentStatus.Processing)"
+                                        @onclick="() => DeleteAsync(doc.Id)" aria-label="Delete @doc.FileName">Delete</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</main>
+
+@code {
+    private List<Document> _documents = [];
+    private readonly List<string> _errors = [];
+    private bool _uploading;
+    private Timer? _timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        // Refresh every 2 seconds so status changes from the background worker show up.
+        _timer = new Timer(_ => InvokeAsync(async () =>
+        {
+            if (_documents.Any(d => d.Status is DocumentStatus.Queued or DocumentStatus.Processing))
+            {
+                await LoadAsync();
+                StateHasChanged();
+            }
+        }), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
+    }
+
+    private async Task LoadAsync() => _documents = await DocumentService.ListAsync();
+
+    private async Task UploadAsync(InputFileChangeEventArgs e)
+    {
+        _errors.Clear();
+        _uploading = true;
+        foreach (var file in e.GetMultipleFiles(20))
+        {
+            try
+            {
+                if (file.Size > DocumentService.MaxUploadBytes)
+                {
+                    _errors.Add($"{file.Name} is larger than {DocumentService.MaxUploadBytes / 1024 / 1024} MB.");
+                    continue;
+                }
+
+                await using var stream = file.OpenReadStream(DocumentService.MaxUploadBytes);
+                await DocumentService.UploadAsync(file.Name, file.Size, stream);
+            }
+            catch (InvalidOperationException ex)
+            {
+                _errors.Add(ex.Message);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Upload failed for {File}", file.Name);
+                _errors.Add($"Couldn't upload {file.Name}. Please try again.");
+            }
+        }
+
+        _uploading = false;
+        await LoadAsync();
+    }
+
+    private async Task RetryAsync(Guid id)
+    {
+        await DocumentService.RetryAsync(id);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        await DocumentService.DeleteAsync(id);
+        await LoadAsync();
+    }
+
+    private static string FormatSize(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024.0:0} KB",
+        _ => $"{bytes / 1024.0 / 1024.0:0.0} MB",
+    };
+
+    public void Dispose() => _timer?.Dispose();
+}
