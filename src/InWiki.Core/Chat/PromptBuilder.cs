@@ -51,11 +51,11 @@ public static class PromptBuilder
 
     /// <summary>
     /// The text to search with. A follow-up like "and for part-time staff?" means little alone,
-    /// so the previous question is added to it.
+    /// so the previous question is added to it. Small talk like "hi" says nothing about the topic, so it is skipped.
     /// </summary>
     public static string BuildSearchQuery(string question, IReadOnlyList<ChatTurn> history)
     {
-        var previousQuestion = history.LastOrDefault(t => t.FromUser)?.Text;
+        var previousQuestion = history.LastOrDefault(t => t.FromUser && !SmallTalk.IsSmallTalk(t.Text))?.Text;
         return previousQuestion is null ? question : $"{previousQuestion}\n{question}";
     }
 }

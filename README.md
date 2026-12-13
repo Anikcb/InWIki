@@ -11,6 +11,7 @@ Built with an **ASP.NET Core 10 Web API**, an **Angular 22** frontend, **Qdrant*
 - **Ask questions in plain language** and get short answers with numbered citations like `[1]`.
 - **Source viewer:** click a citation to see the exact passage, the file and page. Editors and admins can also open the original document.
 - **No guessing:** if nothing relevant is found, InWiki says so instead of making up an answer.
+- **Small talk:** greetings ("hi", "good morning"), thanks, goodbyes and questions like "what can you do?" get a friendly reply that uses the person's first name, instantly and without a search. "Hi, where do I park?" is still answered from the documents.
 - **Follow-up questions:** the conversation history is used, so "and for part-time staff?" works.
 - **Saved chats:** each person has their own list of chats, private to them. Start a **New chat** at any time, go back to an older one, rename or delete it. Chats are saved on the server, so they survive leaving the page, a reload or another device, and an answer keeps coming in while you look at Documents.
 - **Streaming answers** that appear word by word, sent from the API as Server-Sent Events.

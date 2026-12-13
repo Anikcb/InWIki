@@ -7,6 +7,7 @@ using InWiki.Application.Chat.Commands;
 using InWiki.Application.Chat.Queries;
 using InWiki.Application.Messaging;
 using InWiki.Application.Status;
+using InWiki.Api.Services;
 
 namespace InWiki.Api.Endpoints;
 
@@ -34,7 +35,8 @@ public static class ChatEndpoints
             var started = await sender.SendAsync(new StartChatTurnCommand(userId, request.ConversationId, request.Question ?? ""), ct);
             if (!started.IsSuccess) return started.Error!.ToProblem();
 
-            return TypedResults.ServerSentEvents(AnswerAndSave(started.Value, request.Question!.Trim(), userId, sender, ct));
+            var name = principal.FindFirstValue(TokenService.NameClaim);
+            return TypedResults.ServerSentEvents(AnswerAndSave(started.Value, request.Question!.Trim(), name, userId, sender, ct));
         })
         .WithTags("Chat")
         .RequireAuthorization();
@@ -56,7 +58,7 @@ public static class ChatEndpoints
     }
 
     private static async IAsyncEnumerable<SseItem<string>> AnswerAndSave(
-        ChatTurnStarted turn, string question, Guid userId, ISender sender, [EnumeratorCancellation] CancellationToken ct)
+        ChatTurnStarted turn, string question, string? userName, Guid userId, ISender sender, [EnumeratorCancellation] CancellationToken ct)
     {
         yield return Event("conversation", new { id = turn.ConversationId, title = turn.Title });
 
@@ -67,7 +69,7 @@ public static class ChatEndpoints
         var finished = false;
         try
         {
-            await foreach (var e in sender.StreamAsync(new AskQuestionQuery(question, turn.History), ct).WithCancellation(ct))
+            await foreach (var e in sender.StreamAsync(new AskQuestionQuery(question, turn.History, userName), ct).WithCancellation(ct))
             {
                 switch (e.Data)
                 {

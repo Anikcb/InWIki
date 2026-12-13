@@ -26,9 +26,12 @@ public sealed record ChatEvent(string Type, object Data)
 
 /// <summary>
 /// Answers a question from the documents (RAG): find the passages most like the question, then let
-/// the model write an answer from them. It is a query: it reads documents and changes nothing.
+/// the model write an answer from them. Greetings and "what can you do?" get a fixed reply instead.
+/// It is a query: it reads documents and changes nothing.
 /// </summary>
-public sealed record AskQuestionQuery(string Question, IReadOnlyList<ChatTurn> History) : IStreamQuery<ChatEvent>;
+/// <param name="UserName">The asker's name, used to greet them.</param>
+public sealed record AskQuestionQuery(string Question, IReadOnlyList<ChatTurn> History, string? UserName = null)
+    : IStreamQuery<ChatEvent>;
 
 internal sealed class AskQuestionHandler(RagChatService rag, ILogger<AskQuestionHandler> logger)
     : IStreamQueryHandler<AskQuestionQuery, ChatEvent>
@@ -39,6 +42,16 @@ internal sealed class AskQuestionHandler(RagChatService rag, ILogger<AskQuestion
     public async IAsyncEnumerable<ChatEvent> HandleAsync(AskQuestionQuery query, [EnumeratorCancellation] CancellationToken ct)
     {
         var question = query.Question.Trim();
+
+        // "Hi" or "what can you do?" isn't in the documents: answer it directly, without a search.
+        var firstName = query.UserName?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        if (SmallTalk.Reply(question, firstName) is { } reply)
+        {
+            yield return ChatEvent.Sources([]);
+            yield return ChatEvent.Token(reply);
+            yield return ChatEvent.Done([]);
+            yield break;
+        }
 
         IReadOnlyList<Source> sources;
         try
