@@ -19,7 +19,7 @@ public class PromptBuilderTests
         Assert.Contains("[1] Handbook.pdf, page 14\nChunk text 1", prompt);
         Assert.Contains("[2] Handbook.pdf, part 4\nChunk text 2", prompt);
         Assert.Contains("Question: How many days?", prompt);
-        Assert.EndsWith(PromptBuilder.CitationReminder, prompt);
+        Assert.EndsWith(PromptBuilder.Reminder(InWiki.Core.InWikiOptions.DefaultNotInDocumentsAnswer), prompt);
     }
 
     [Fact]
@@ -41,5 +41,17 @@ public class PromptBuilderTests
         Assert.Equal("What is the leave policy?\nAnd for part-time staff?",
             PromptBuilder.BuildSearchQuery("And for part-time staff?", history));
         Assert.Equal("Hello?", PromptBuilder.BuildSearchQuery("Hello?", []));
+    }
+
+    [Fact]
+    public void Tells_the_model_the_exact_reply_when_the_sources_do_not_answer()
+    {
+        var messages = PromptBuilder.Build("What is the capital of France?", [MakeSource(1, 1)], [], "Please ask an HR question.");
+
+        Assert.Contains("exactly this text", messages[0].Text);
+        Assert.EndsWith("Please ask an HR question.", messages[^1].Text);
+        Assert.DoesNotContain("sick days", messages[^1].Text); // no example answer for the model to copy
+        Assert.Contains("Please ask an HR question.", messages[0].Text);
+        Assert.Contains(InWiki.Core.InWikiOptions.DefaultNotInDocumentsAnswer, PromptBuilder.Build("x", [], [])[0].Text);
     }
 }

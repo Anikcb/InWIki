@@ -11,7 +11,7 @@ Built with an **ASP.NET Core 10 Web API**, an **Angular 22** frontend, **Qdrant*
 - **Ask questions in plain language** and get short answers with numbered citations like `[1]`.
 - **Source viewer (Editors and Admins):** click a citation to see the exact passage, the file and page, and open the original document. This lets the people who manage documents check the answers.
 - **A wall around documents for Members:** Members get the answer only, with no citations, passages or file names. The API itself leaves these out for Members (in the live answer and in saved chats), so they can't be reached by calling it directly either. Note that the answer text still comes from the documents, so don't upload anything Members must never learn, such as salaries.
-- **No guessing:** if nothing relevant is found, InWiki says so instead of making up an answer.
+- **No guessing:** InWiki never makes up an answer. If a question has nothing to do with the documents ("write me a poem"), it says the question doesn't seem to be related to HR and asks for something HR can answer. If it is on topic but the documents don't cover it, it says so and suggests contacting HR. Both replies can be changed in the settings (`OffTopicAnswer`, `NotInDocumentsAnswer`).
 - **Small talk:** greetings ("hi", "good morning"), thanks, goodbyes and questions like "what can you do?" get a friendly reply that uses the person's first name, instantly and without a search. "Hi, where do I park?" is still answered from the documents.
 - **Follow-up questions:** the conversation history is used, so "and for part-time staff?" works.
 - **Saved chats:** each person has their own list of chats, private to them. Start a **New chat** at any time, go back to an older one, rename or delete it. Chats are saved on the server, so they survive leaving the page, a reload or another device, and an answer keeps coming in while you look at Documents.
@@ -197,6 +197,8 @@ Settings are in `src/InWiki.Api/appsettings.json`. Any of them can be overridden
 | `ChunkSize` / `ChunkOverlap` | `1000` / `200` | Chunk length and overlap, in characters |
 | `TopK` | `5` | Chunks sent to the model per question |
 | `MinScore` | `0.5` | Minimum cosine similarity for a chunk to count |
+| `OffTopicAnswer` | "This question doesn't seem to be related to HR. Please ask something HR can answer, …" | The reply when nothing in the documents is close to the question |
+| `NotInDocumentsAnswer` | "I couldn't find the answer to that in the HR documents. Please contact HR directly …" | The reply when the question is on topic but the documents don't answer it |
 | `DataPath` | `data` | Folder for uploaded files, the SQLite database and keys |
 | `JwtKey` | empty | Secret for signing tokens (32+ characters). If empty, a random key is created once in `DataPath/jwt.key` |
 | `TokenLifetimeHours` | `8` | How long a sign-in lasts |

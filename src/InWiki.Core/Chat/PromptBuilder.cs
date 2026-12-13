@@ -6,28 +6,39 @@ namespace InWiki.Core.Chat;
 /// <summary>Builds the messages sent to the model: rules, numbered sources, history and the question.</summary>
 public static class PromptBuilder
 {
-    public const string SystemPrompt =
-        """
+    /// <param name="notFoundAnswer">What to reply, word for word, when the sources don't answer the question.</param>
+    public static string SystemPrompt(string notFoundAnswer) =>
+        $"""
         You are InWiki, an assistant that answers questions about a company's internal documents.
 
         Rules:
         - Answer using ONLY the numbered sources you are given. Do not use outside knowledge.
         - After each fact, cite the source it came from with its number in square brackets, like [1] or [2].
-        - If the sources do not contain the answer, say you could not find it in the documents. Do not guess.
+        - If the sources do not contain the answer, do not guess. Reply with exactly this text and nothing else:
+          {notFoundAnswer}
         - Start directly with the answer, without an introduction like "Here is the answer".
         - Keep answers short and clear. Use plain sentences or a short list.
         """;
 
-    public const string CitationReminder =
-        "Answer using only the sources above. After every fact, add the number of its source in square brackets, " +
-        "for example: \"Employees get 10 sick days per year [2].\"";
+    /// <summary>
+    /// The key rules again, right next to the question. It has no example answer: small models copy
+    /// examples word for word.
+    /// </summary>
+    public static string Reminder(string notFoundAnswer) =>
+        "Answer this exact question using only the sources above. After every fact, put the number of its source " +
+        "in square brackets, like [1]. If the sources do not answer this exact question, do not guess and do not " +
+        $"answer a different question. Reply with exactly this text and nothing else: {notFoundAnswer}";
 
     /// <summary>How many earlier messages to include so follow-up questions make sense.</summary>
     public const int HistoryTurns = 6;
 
-    public static List<ChatMessage> Build(string question, IReadOnlyList<Source> sources, IReadOnlyList<ChatTurn> history)
+    public static List<ChatMessage> Build(
+        string question,
+        IReadOnlyList<Source> sources,
+        IReadOnlyList<ChatTurn> history,
+        string notFoundAnswer = InWikiOptions.DefaultNotInDocumentsAnswer)
     {
-        var messages = new List<ChatMessage> { new(ChatRole.System, SystemPrompt) };
+        var messages = new List<ChatMessage> { new(ChatRole.System, SystemPrompt(notFoundAnswer)) };
 
         foreach (var turn in history.TakeLast(HistoryTurns))
         {
@@ -43,8 +54,8 @@ public static class PromptBuilder
         }
 
         prompt.Append($"Question: {question}\n\n");
-        // Small models forget rules from the system prompt, so repeat the key one next to the question.
-        prompt.Append(CitationReminder);
+        // Small models forget rules from the system prompt, so repeat the key ones next to the question.
+        prompt.Append(Reminder(notFoundAnswer));
         messages.Add(new ChatMessage(ChatRole.User, prompt.ToString()));
         return messages;
     }

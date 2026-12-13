@@ -25,6 +25,22 @@ public sealed class InWikiOptions
     /// <summary>Chunks less similar than this are ignored (cosine similarity, 0 to 1).</summary>
     public float MinScore { get; set; } = 0.5f;
 
+    /// <summary>The reply when nothing in the documents is close to the question, like "write me a poem".</summary>
+    public string OffTopicAnswer { get; set; } = DefaultOffTopicAnswer;
+
+    /// <summary>
+    /// The reply when the question is close to the documents but they don't answer it, like
+    /// "how much maternity leave do we get?" when no document covers maternity leave.
+    /// </summary>
+    public string NotInDocumentsAnswer { get; set; } = DefaultNotInDocumentsAnswer;
+
+    public const string DefaultOffTopicAnswer =
+        "This question doesn't seem to be related to HR. Please ask something HR can answer, " +
+        "such as leave, benefits, working hours or company policies.";
+
+    public const string DefaultNotInDocumentsAnswer =
+        "I couldn't find the answer to that in the HR documents. Please contact HR directly for help with this.";
+
     public long MaxUploadBytes { get; set; } = 20 * 1024 * 1024;
 
     /// <summary>

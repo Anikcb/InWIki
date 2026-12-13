@@ -12,9 +12,6 @@ public sealed class RagChatService(
     QdrantVectorStore vectorStore,
     IOptions<InWikiOptions> options)
 {
-    public const string NotFoundAnswer =
-        "I couldn't find anything about that in your documents. Try asking in a different way, or upload a document that covers it.";
-
     public async Task<IReadOnlyList<Source>> FindSourcesAsync(
         string question, IReadOnlyList<ChatTurn> history, CancellationToken ct)
     {
@@ -33,11 +30,11 @@ public sealed class RagChatService(
         if (sources.Count == 0)
         {
             // Nothing relevant was found: don't let the model guess.
-            yield return NotFoundAnswer;
+            yield return options.Value.OffTopicAnswer;
             yield break;
         }
 
-        var messages = PromptBuilder.Build(question, sources, history);
+        var messages = PromptBuilder.Build(question, sources, history, options.Value.NotInDocumentsAnswer);
         var chatOptions = new ChatOptions { Temperature = 0.1f };
         await foreach (var update in chatClient.GetStreamingResponseAsync(messages, chatOptions, ct))
         {

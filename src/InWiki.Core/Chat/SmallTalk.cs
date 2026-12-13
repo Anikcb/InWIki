@@ -6,7 +6,7 @@ namespace InWiki.Core.Chat;
 /// <summary>
 /// Replies to greetings, thanks, goodbyes and questions about InWiki itself ("what can you do?").
 /// These aren't about the documents, so searching for them would only find nothing and answer
-/// "I couldn't find anything". The replies are fixed: instant, free, and never made up by the model.
+/// "this isn't related to HR". The replies are fixed: instant, free, and never made up by the model.
 /// Only a whole message counts: "hi, where do I park?" is still a question for the documents.
 /// </summary>
 public static partial class SmallTalk
