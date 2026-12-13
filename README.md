@@ -51,36 +51,6 @@ flowchart LR
 | DevOps | **Docker Compose** | One command starts the app, Qdrant and Ollama |
 | Testing | **xUnit** (130 tests), **Vitest** | Backend rules and frontend state |
 
-## How RAG solves the core problem
-
-A normal chatbot doesn't know a company's rules, and when it doesn't know, it **makes answers up**. Fine-tuning a model on company documents is expensive and must be redone every time a document changes.
-
-**Retrieval-Augmented Generation (RAG)** fixes this: the model is never asked to *remember* anything. It is given the right passages at question time and told to answer only from them.
-
-1. **Ingest:** each uploaded document is split into overlapping chunks (about 1,000 characters, never crossing a page). Each chunk is turned into a vector with `nomic-embed-text` and stored in Qdrant with its file, page and access label.
-2. **Retrieve:** the question is turned into a vector, and Qdrant returns the closest chunks the asker is allowed to use.
-3. **Generate:** `llama3.2` gets those chunks as numbered sources and must answer only from them, citing each fact as `[1]`, `[2]`. If nothing relevant is found, InWiki says so instead of guessing.
-
-```mermaid
-flowchart LR
-    subgraph Ingestion
-        U[Upload file] --> E[Extract text<br/>per page]
-        E --> C[Split into<br/>overlapping chunks]
-        C --> M[Embed with<br/>nomic-embed-text]
-        M --> Q[(Qdrant)]
-    end
-    subgraph Question
-        A[Question] --> QE[Embed question]
-        QE --> S[Vector search<br/>top 5 chunks]
-        Q --> S
-        S --> P[Prompt with<br/>numbered sources]
-        P --> L[llama3.2<br/>via Ollama]
-        L --> R[Streamed answer<br/>with citations]
-    end
-```
-
-Updating knowledge is just uploading a new file, and every answer can be traced back to its source.
-
 ## Challenges I faced and how I solved them
 
 - **The model invented answers.** In early tests it even copied a sample answer from its own prompt. → I removed the example, added a minimum similarity score, and gave two fixed replies: one for off-topic questions, one for "not in the documents".
