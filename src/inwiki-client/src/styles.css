@@ -387,6 +387,8 @@ td.email { overflow-wrap: anywhere; min-width: 150px; }
 .access-hint { margin: 0; }
 .upload.disabled { cursor: not-allowed; opacity: 0.55; }
 .upload.disabled:hover { border-color: var(--border-strong); background: var(--surface); }
+.upload.dragging { border-color: var(--accent); background: var(--tint); opacity: 1; }
+.upload.dragging.disabled { border-color: var(--danger); background: #FEF2F2; color: var(--danger); }
 .access-cell { min-width: 170px; }
 .access-cell .access-picker { flex-direction: column; }
 .access-cell .access-picker select { height: 34px; font-size: 13px; width: 100%; }

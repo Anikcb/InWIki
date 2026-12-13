@@ -12,12 +12,14 @@
                        [(visibility)]="uploadVisibility" [(personId)]="uploadPersonId" />
   </section>
 
-  <label class="upload" [class.busy]="uploading()" [class.disabled]="!uploadReady()"
-         [title]="uploadReady() ? '' : 'First choose who can get answers from these files'">
+  <label class="upload" [class.busy]="uploading()" [class.disabled]="!uploadReady()" [class.dragging]="dragging()"
+         [title]="uploadReady() ? '' : 'First choose who can get answers from these files'"
+         (dragenter)="onDragOver($event)" (dragover)="onDragOver($event)"
+         (dragleave)="onDragLeave($event)" (drop)="onDrop($event)">
     <input #fileInput type="file" multiple accept=".pdf,.txt,.md" class="visually-hidden"
            [disabled]="uploading() || !uploadReady()" (change)="upload(fileInput)" />
     <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M6 10l6-6 6 6"></path><path d="M4 20h16"></path></svg>
-    <span class="upload-title">{{ uploading() ? 'Uploading…' : uploadReady() ? '2. Choose files to upload' : '2. Choose files (after step 1)' }}</span>
+    <span class="upload-title">{{ uploading() ? 'Uploading…' : dragging() ? (uploadReady() ? 'Drop to upload' : 'First choose who can use them (step 1)') : uploadReady() ? '2. Drop files here, or click to choose' : '2. Drop or choose files (after step 1)' }}</span>
     <span class="muted">PDF, TXT or MD · they're processed in the background</span>
   </label>
 

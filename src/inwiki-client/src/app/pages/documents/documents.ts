@@ -11,7 +11,12 @@ import { StatusBanner } from '../../shared/status-banner';
   selector: 'app-documents',
   imports: [AccessPicker, DatePipe, StatusBanner],
   templateUrl: './documents.html',
-  host: { class: 'page' },
+  host: {
+    class: 'page',
+    // A file dropped next to the upload box would make the browser open it and leave the page.
+    '(window:dragover)': 'ignoreDrop($event)',
+    '(window:drop)': 'ignoreDrop($event)',
+  },
 })
 export class Documents implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
@@ -52,9 +57,48 @@ export class Documents implements OnInit, OnDestroy {
     clearInterval(this.timer);
   }
 
+  /** True while files are dragged over the upload box. */
+  protected readonly dragging = signal(false);
+
   protected async upload(input: HTMLInputElement): Promise<void> {
     const files = Array.from(input.files ?? []);
     input.value = '';
+    await this.uploadFiles(files);
+  }
+
+  protected onDragOver(event: DragEvent): void {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    // Without this the browser opens the dropped file instead of handing it to the page.
+    event.preventDefault();
+    event.dataTransfer.dropEffect = this.uploadReady() && !this.uploading() ? 'copy' : 'none';
+    this.dragging.set(true);
+  }
+
+  protected ignoreDrop(event: DragEvent): void {
+    if (!event.dataTransfer?.types.includes('Files') || event.defaultPrevented) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'none';
+  }
+
+  protected onDragLeave(event: DragEvent): void {
+    // Moving over a child of the box fires dragleave too; only stop when the pointer leaves the box.
+    const box = event.currentTarget as HTMLElement;
+    if (!box.contains(event.relatedTarget as Node | null)) this.dragging.set(false);
+  }
+
+  protected async onDrop(event: DragEvent): Promise<void> {
+    event.preventDefault();
+    this.dragging.set(false);
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    if (files.length === 0 || this.uploading()) return;
+    if (!this.uploadReady()) {
+      this.errors.set(['First choose who can get answers from these files (step 1), then drop them again.']);
+      return;
+    }
+    await this.uploadFiles(files);
+  }
+
+  private async uploadFiles(files: File[]): Promise<void> {
     const visibility = this.uploadVisibility();
     if (files.length === 0 || !visibility || !this.uploadReady()) return;
 
