@@ -13,6 +13,8 @@ export interface ChatMessage {
   sources: Source[];
   cited: number[];
   pending: boolean;
+  /** While waiting: searching the documents, or the search is done and the answer is being written. */
+  stage?: 'searching' | 'writing';
   error?: string;
 }
 
@@ -120,7 +122,7 @@ export class ChatStore {
     if (chat.busy || chat.loading || chat.loadError) return null;
 
     let key = chat.key;
-    const answer: ChatMessage = { ...this.newMessage(false, ''), pending: true };
+    const answer: ChatMessage = { ...this.newMessage(false, ''), pending: true, stage: 'searching' };
     this.update(key, (c) => ({ ...c, busy: true, messages: [...c.messages, this.newMessage(true, question), answer] }));
 
     const abort = new AbortController();
@@ -137,7 +139,7 @@ export class ChatStore {
             key = this.saved(key, event.data.id, event.data.title);
             break;
           case 'sources':
-            setAnswer({ sources: event.data });
+            setAnswer({ sources: event.data, stage: 'writing' });
             break;
           case 'token':
             setAnswer({ text: answer.text + event.data, segments: parseAnswer(answer.text + event.data, answer.sources.length) });

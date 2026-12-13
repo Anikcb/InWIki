@@ -78,7 +78,11 @@
           @if (message.text.length === 0 && message.error) {
             <p class="error">{{ message.error }}</p>
           } @else if (message.text.length === 0) {
-            <p class="thinking">Searching your documents…</p>
+            <div class="thinking" role="status">
+              <span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>
+              <span>{{ message.stage === 'writing' ? 'Writing your answer…' : 'Searching your documents…' }}</span>
+            </div>
+            <div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
           } @else {
             <p>
               @for (segment of message.segments; track $index) {
@@ -93,6 +97,9 @@
                   }
                   @default { {{ segment.text }} }
                 }
+              }
+              @if (message.pending) {
+                <span class="caret" aria-hidden="true"></span>
               }
             </p>
             @if (message.error) {
