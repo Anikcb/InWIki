@@ -21,6 +21,13 @@ export const routes: Routes = [
     title: 'Ask · InWiki',
   },
   {
+    // A saved chat. Only its owner can open it; the API answers "not found" to anyone else.
+    path: 'chat/:id',
+    canActivate: [signedInGuard],
+    loadComponent: () => import('./pages/ask/ask').then((m) => m.Ask),
+    title: 'Ask · InWiki',
+  },
+  {
     // Editors and admins manage documents. Members only ask questions.
     path: 'documents',
     canActivate: [documentsGuard],

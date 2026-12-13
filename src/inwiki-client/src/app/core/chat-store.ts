@@ -1,0 +1,244 @@
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { Router } from '@angular/router';
+import { parseAnswer, Segment } from './answer-parser';
+import { AuthService, errorMessage } from './auth.service';
+import { ChatService } from './chat.service';
+import { ConversationSummary, Source, StoredMessage } from './models';
+
+export interface ChatMessage {
+  key: number;
+  fromUser: boolean;
+  text: string;
+  segments: Segment[];
+  sources: Source[];
+  cited: number[];
+  pending: boolean;
+  error?: string;
+}
+
+/** One open chat. A new chat has no id until the API saves its first question. */
+export interface ChatState {
+  key: string;
+  id: string | null;
+  title: string;
+  messages: ChatMessage[];
+  busy: boolean;
+  loading: boolean;
+  loadError?: string;
+}
+
+/**
+ * The user's chats, kept for the whole app session. The Ask page only shows them, so leaving it
+ * (for Documents, say) doesn't lose a chat, and an answer keeps streaming in the meantime.
+ * Everything is also saved by the API, so chats survive a reload and other devices see them.
+ */
+@Injectable({ providedIn: 'root' })
+export class ChatStore {
+  private readonly api = inject(ChatService);
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+
+  private readonly chats = signal<ReadonlyMap<string, ChatState>>(new Map());
+  private readonly activeKey = signal<string | null>(null);
+  private readonly aborts = new Set<AbortController>();
+  private nextMessage = 1;
+  private nextDraft = 1;
+  private owner: string | null = null;
+
+  readonly conversations = signal<ConversationSummary[]>([]);
+  readonly listLoaded = signal(false);
+  readonly listError = signal<string | null>(null);
+
+  /** The chat on screen. */
+  readonly active = computed(() => {
+    const key = this.activeKey();
+    return key ? this.chats().get(key) ?? null : null;
+  });
+
+  /** Where "Ask" in the menu goes: back to the open chat, or a new one. */
+  readonly activeLink = computed(() => {
+    const id = this.active()?.id;
+    return id ? ['/chat', id] : ['/'];
+  });
+
+  constructor() {
+    // A different user (or none) must never see the previous user's chats. Signing out clears
+    // everything; the first sign-in has nothing to clear (and must not wipe the chat the Ask page
+    // just opened).
+    effect(() => {
+      const userId = this.auth.user()?.id ?? null;
+      untracked(() => {
+        if (userId === this.owner) return;
+        if (this.owner !== null) this.reset();
+        this.owner = userId;
+      });
+    });
+  }
+
+  async loadList(): Promise<void> {
+    try {
+      this.conversations.set(await this.api.list());
+      this.listError.set(null);
+    } catch (err) {
+      this.listError.set(errorMessage(err, 'Couldn’t load your chats.'));
+    } finally {
+      this.listLoaded.set(true);
+    }
+  }
+
+  /** Shows an empty new chat, reusing one that is already empty. */
+  startNew(): void {
+    const current = this.active();
+    if (current && current.id === null && current.messages.length === 0) return;
+    const key = `draft-${this.nextDraft++}`;
+    this.put({ key, id: null, title: 'New chat', messages: [], busy: false, loading: false });
+    this.activeKey.set(key);
+  }
+
+  /** Shows a saved chat, loading it from the API the first time. */
+  async open(id: string): Promise<void> {
+    this.activeKey.set(id);
+    const known = this.chats().get(id);
+    if (known && !known.loadError) return;
+
+    const title = this.conversations().find((c) => c.id === id)?.title ?? 'Chat';
+    this.put({ key: id, id, title, messages: [], busy: false, loading: true });
+    try {
+      const conversation = await this.api.get(id);
+      this.update(id, (c) => ({ ...c, title: conversation.title, loading: false, messages: conversation.messages.map((m) => this.fromStored(m)) }));
+    } catch (err) {
+      this.update(id, (c) => ({ ...c, loading: false, loadError: errorMessage(err, 'Couldn’t load this chat.') }));
+    }
+  }
+
+  /** Asks in the chat on screen. Returns the finished answer, or null if nothing was asked. */
+  async ask(text: string): Promise<ChatMessage | null> {
+    const question = text.trim();
+    if (!question) return null;
+    if (!this.active()) this.startNew();
+    const chat = this.active()!;
+    if (chat.busy || chat.loading || chat.loadError) return null;
+
+    let key = chat.key;
+    const answer: ChatMessage = { ...this.newMessage(false, ''), pending: true };
+    this.update(key, (c) => ({ ...c, busy: true, messages: [...c.messages, this.newMessage(true, question), answer] }));
+
+    const abort = new AbortController();
+    this.aborts.add(abort);
+    const setAnswer = (change: Partial<ChatMessage>) => {
+      Object.assign(answer, change);
+      this.update(key, (c) => ({ ...c, messages: c.messages.map((m) => (m.key === answer.key ? { ...answer } : m)) }));
+    };
+
+    try {
+      for await (const event of this.api.ask(question, chat.id, abort.signal)) {
+        switch (event.type) {
+          case 'conversation':
+            key = this.saved(key, event.data.id, event.data.title);
+            break;
+          case 'sources':
+            setAnswer({ sources: event.data });
+            break;
+          case 'token':
+            setAnswer({ text: answer.text + event.data, segments: parseAnswer(answer.text + event.data, answer.sources.length) });
+            break;
+          case 'done':
+            setAnswer({ cited: event.data });
+            break;
+          case 'error':
+            setAnswer({ error: event.data });
+            break;
+        }
+      }
+    } catch (err) {
+      if ((err as Error).name === 'AbortError' || !this.auth.signedIn()) return null;
+      setAnswer({ error: errorMessage(err, 'Sorry, InWiki couldn’t answer. Check that the API is running, then try again.') });
+    } finally {
+      this.aborts.delete(abort);
+      if (this.chats().has(key)) {
+        setAnswer({ pending: false });
+        this.update(key, (c) => ({ ...c, busy: false }));
+      }
+    }
+    this.touch(key);
+    return answer;
+  }
+
+  async rename(id: string, title: string): Promise<void> {
+    const saved = await this.api.rename(id, title);
+    this.conversations.update((list) => list.map((c) => (c.id === id ? { ...c, title: saved.title } : c)));
+    if (this.chats().has(id)) this.update(id, (c) => ({ ...c, title: saved.title }));
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.api.delete(id);
+    this.conversations.update((list) => list.filter((c) => c.id !== id));
+    const chats = new Map(this.chats());
+    chats.delete(id);
+    this.chats.set(chats);
+  }
+
+  /** The API saved the first question: the draft becomes a saved chat with an id. */
+  private saved(key: string, id: string, title: string): string {
+    if (key === id) return key;
+    const chats = new Map(this.chats());
+    const state = chats.get(key);
+    chats.delete(key);
+    if (state) chats.set(id, { ...state, key: id, id, title });
+    this.chats.set(chats);
+    this.conversations.update((list) => [{ id, title, updatedAt: new Date().toISOString() }, ...list.filter((c) => c.id !== id)]);
+
+    // If the user is still looking at this chat, give it its own address (/chat/:id).
+    if (this.activeKey() === key) {
+      this.activeKey.set(id);
+      if (this.router.url === '/') this.router.navigate(['/chat', id], { replaceUrl: true });
+    }
+    return id;
+  }
+
+  /** Moves a chat to the top of the list after a new message. */
+  private touch(key: string): void {
+    const id = this.chats().get(key)?.id;
+    if (!id) return;
+    this.conversations.update((list) => {
+      const item = list.find((c) => c.id === id);
+      return item ? [{ ...item, updatedAt: new Date().toISOString() }, ...list.filter((c) => c.id !== id)] : list;
+    });
+  }
+
+  private reset(): void {
+    this.aborts.forEach((a) => a.abort());
+    this.aborts.clear();
+    this.chats.set(new Map());
+    this.activeKey.set(null);
+    this.conversations.set([]);
+    this.listLoaded.set(false);
+    this.listError.set(null);
+  }
+
+  private put(state: ChatState): void {
+    this.chats.set(new Map(this.chats()).set(state.key, state));
+  }
+
+  private update(key: string, change: (state: ChatState) => ChatState): void {
+    const state = this.chats().get(key);
+    if (state) this.put(change(state));
+  }
+
+  private newMessage(fromUser: boolean, text: string): ChatMessage {
+    return { key: this.nextMessage++, fromUser, text, segments: [], sources: [], cited: [], pending: false };
+  }
+
+  private fromStored(m: StoredMessage): ChatMessage {
+    return {
+      key: this.nextMessage++,
+      fromUser: m.fromUser,
+      text: m.text,
+      segments: m.fromUser ? [] : parseAnswer(m.text, m.sources.length),
+      sources: m.sources,
+      cited: m.cited,
+      pending: false,
+      error: m.error ?? undefined,
+    };
+  }
+}

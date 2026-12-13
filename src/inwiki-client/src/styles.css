@@ -66,6 +66,33 @@ h1, h2, p { margin: 0; }
 /* Each page component gets the "page" class on its host element. */
 .page { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; }
 
+/* Chat list (left of the chat) */
+.chats {
+  flex: 0 0 240px; height: 100vh; overflow-y: auto; background: var(--surface);
+  border-right: 1px solid var(--border); padding: 18px 12px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.new-chat { display: flex; align-items: center; justify-content: center; gap: 6px; height: 40px; }
+.small { font-size: 13px; }
+.chat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.chat-list li { position: relative; border-radius: 10px; }
+.chat-list li:hover, .chat-list li:focus-within { background: var(--tint-soft); }
+.chat-list li.active { background: var(--tint); }
+.chat-list a {
+  display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px;
+  color: var(--text); text-decoration: none; min-width: 0;
+}
+.chat-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-list li.active .chat-title { font-weight: 600; }
+.chat-date { font-size: 12px; color: var(--muted); }
+/* Rename and delete show on hover or keyboard focus, over the right end of the item. */
+.chat-actions {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  display: none; gap: 2px; background: inherit; border-radius: 8px;
+}
+.chat-list li:hover .chat-actions, .chat-list li:focus-within .chat-actions { display: flex; }
+.icon-button.small { width: 28px; height: 28px; }
+
 /* Chat column */
 .chat {
   flex: 999 1 480px; min-width: 0; height: 100vh;
@@ -305,6 +332,8 @@ td.email { overflow-wrap: anywhere; min-width: 150px; }
   .logo { margin: 0 10px 0 0; }
   .rail-spacer { flex: 1 1 auto; }
   .chat, .sources { height: auto; }
+  .chats { flex: 1 1 100%; height: auto; max-height: 220px; border-right: none; border-bottom: 1px solid var(--border); }
+  .chat-actions { display: flex; }
   .messages { overflow: visible; }
   .sources { border-left: none; border-top: 1px solid var(--border); }
   .chat-header, .messages { padding-left: 16px; padding-right: 16px; }

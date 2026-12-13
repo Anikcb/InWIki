@@ -1,46 +1,93 @@
 using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
+using System.Security.Claims;
 using System.Text.Json;
 using InWiki.Application.Chat;
+using InWiki.Application.Chat.Commands;
+using InWiki.Application.Chat.Queries;
 using InWiki.Application.Messaging;
 using InWiki.Application.Status;
-using InWiki.Core.Chat;
 
 namespace InWiki.Api.Endpoints;
 
-public sealed record ChatRequest(string Question, List<ChatTurn>? History);
+/// <summary>A question. Without a conversation id, it starts a new chat.</summary>
+public sealed record ChatRequest(string Question, Guid? ConversationId);
+
+public sealed record RenameConversationRequest(string Title);
 
 public static class ChatEndpoints
 {
+    public const string StoppedMessage = "The answer was stopped before it was finished.";
+
     public static void MapChatEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/status", (ISender sender, CancellationToken ct) => sender.QueryAsync(new GetStatusQuery(), ct))
             .WithTags("Status")
             .RequireAuthorization();
 
-        // Streams the answer as Server-Sent Events:
-        //   "sources" once (the chunks found), then many "token" events, then "done" (cited numbers) or "error".
-        app.MapPost("/api/chat", (ChatRequest request, ISender sender, CancellationToken ct) =>
+        // Saves the question, then streams the answer as Server-Sent Events:
+        //   "conversation" once (the chat's id and title), "sources" once, many "token" events,
+        //   then "done" (cited numbers) or "error". The answer is saved when the stream ends.
+        app.MapPost("/api/chat", async (ChatRequest request, ClaimsPrincipal principal, ISender sender, CancellationToken ct) =>
         {
-            if (string.IsNullOrWhiteSpace(request.Question))
-            {
-                return Results.BadRequest("Question is required.");
-            }
+            var userId = principal.GetUserId();
+            var started = await sender.SendAsync(new StartChatTurnCommand(userId, request.ConversationId, request.Question ?? ""), ct);
+            if (!started.IsSuccess) return started.Error!.ToProblem();
 
-            var events = sender.StreamAsync(new AskQuestionQuery(request.Question, request.History ?? []), ct);
-            return TypedResults.ServerSentEvents(ToSse(events, ct));
+            return TypedResults.ServerSentEvents(AnswerAndSave(started.Value, request.Question!.Trim(), userId, sender, ct));
         })
         .WithTags("Chat")
         .RequireAuthorization();
+
+        // Each user sees only their own chats.
+        var conversations = app.MapGroup("/api/conversations").WithTags("Chat").RequireAuthorization();
+
+        conversations.MapGet("/", (ClaimsPrincipal principal, ISender sender, CancellationToken ct) =>
+            sender.QueryAsync(new ListConversationsQuery(principal.GetUserId()), ct));
+
+        conversations.MapGet("/{id:guid}", async (Guid id, ClaimsPrincipal principal, ISender sender, CancellationToken ct) =>
+            (await sender.QueryAsync(new GetConversationQuery(principal.GetUserId(), id), ct)).Match(Results.Ok));
+
+        conversations.MapPut("/{id:guid}", async (Guid id, RenameConversationRequest request, ClaimsPrincipal principal, ISender sender, CancellationToken ct) =>
+            (await sender.SendAsync(new RenameConversationCommand(principal.GetUserId(), id, request.Title), ct)).Match(Results.Ok));
+
+        conversations.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal principal, ISender sender, CancellationToken ct) =>
+            (await sender.SendAsync(new DeleteConversationCommand(principal.GetUserId(), id), ct)).Match(Results.NoContent));
+    }
+
+    private static async IAsyncEnumerable<SseItem<string>> AnswerAndSave(
+        ChatTurnStarted turn, string question, Guid userId, ISender sender, [EnumeratorCancellation] CancellationToken ct)
+    {
+        yield return Event("conversation", new { id = turn.ConversationId, title = turn.Title });
+
+        var text = "";
+        IReadOnlyList<SourceResponse> sources = [];
+        IReadOnlyList<int> cited = [];
+        string? error = null;
+        var finished = false;
+        try
+        {
+            await foreach (var e in sender.StreamAsync(new AskQuestionQuery(question, turn.History), ct).WithCancellation(ct))
+            {
+                switch (e.Data)
+                {
+                    case IReadOnlyList<SourceResponse> found: sources = found; break;
+                    case string token when e.Type == "token": text += token; break;
+                    case IReadOnlyList<int> numbers: cited = numbers; finished = true; break;
+                    case string message when e.Type == "error": error = message; finished = true; break;
+                }
+                yield return Event(e.Type, e.Data);
+            }
+        }
+        finally
+        {
+            // Runs even when the browser disconnects, so a stopped answer is kept with what it had.
+            if (!finished) error ??= StoppedMessage;
+            await sender.SendAsync(new SaveAnswerCommand(userId, turn.ConversationId, text, sources, cited, error), CancellationToken.None);
+        }
     }
 
     // Every payload is JSON, so text with line breaks survives the SSE format unchanged.
-    private static async IAsyncEnumerable<SseItem<string>> ToSse(
-        IAsyncEnumerable<ChatEvent> events, [EnumeratorCancellation] CancellationToken ct)
-    {
-        await foreach (var e in events.WithCancellation(ct))
-        {
-            yield return new SseItem<string>(JsonSerializer.Serialize(e.Data, JsonSerializerOptions.Web), e.Type);
-        }
-    }
+    private static SseItem<string> Event(string type, object data) =>
+        new(JsonSerializer.Serialize(data, JsonSerializerOptions.Web), type);
 }

@@ -1,3 +1,4 @@
+using InWiki.Core.Chat;
 using InWiki.Core.Users;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,6 +9,8 @@ public sealed class InWikiDbContext(DbContextOptions<InWikiDbContext> options) :
     public DbSet<Document> Documents => Set<Document>();
     public DbSet<User> Users => Set<User>();
     public DbSet<UserToken> UserTokens => Set<UserToken>();
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+    public DbSet<ConversationMessage> ConversationMessages => Set<ConversationMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -33,5 +36,15 @@ public sealed class InWikiDbContext(DbContextOptions<InWikiDbContext> options) :
         token.HasIndex(t => t.TokenHash).IsUnique();
         // Removing a user removes their open links too.
         token.HasOne<User>().WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+
+        var conversation = modelBuilder.Entity<Conversation>();
+        conversation.Property(c => c.Title).HasMaxLength(Conversation.MaxTitleLength);
+        // A user's chats are listed newest first.
+        conversation.HasIndex(c => new { c.UserId, c.UpdatedAt });
+        // Removing a user removes their chats too.
+        conversation.HasOne<User>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+        conversation.HasMany(c => c.Messages).WithOne().HasForeignKey(m => m.ConversationId).OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ConversationMessage>().Property(m => m.Id).ValueGeneratedOnAdd();
     }
 }

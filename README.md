@@ -12,6 +12,7 @@ Built with an **ASP.NET Core 10 Web API**, an **Angular 22** frontend, **Qdrant*
 - **Source viewer:** click a citation to see the exact passage, the file and page. Editors and admins can also open the original document.
 - **No guessing:** if nothing relevant is found, InWiki says so instead of making up an answer.
 - **Follow-up questions:** the conversation history is used, so "and for part-time staff?" works.
+- **Saved chats:** each person has their own list of chats, private to them. Start a **New chat** at any time, go back to an older one, rename or delete it. Chats are saved on the server, so they survive leaving the page, a reload or another device, and an answer keeps coming in while you look at Documents.
 - **Streaming answers** that appear word by word, sent from the API as Server-Sent Events.
 - **Sign-in with roles:** what someone can do is set by their role, not their job title:
 
@@ -173,7 +174,11 @@ All routes except sign-in need a token in the `Authorization: Bearer …` header
 | `POST` | `/api/documents/{id}/retry` | **Editor:** process a failed document again |
 | `DELETE` | `/api/documents/{id}` | **Editor:** delete a document, its file and its vectors |
 | `GET` | `/api/documents/{id}/file` | **Editor:** open the original file |
-| `POST` | `/api/chat` | Ask a question. Streams Server-Sent Events: `sources`, then `token`s, then `done` (cited numbers) or `error` |
+| `POST` | `/api/chat` | Ask a question, with `conversationId` to continue a chat or without it to start one. Streams Server-Sent Events: `conversation` (id and title), `sources`, then `token`s, then `done` (cited numbers) or `error`. The question and answer are saved |
+| `GET` | `/api/conversations` | The signed-in user's chats, newest first |
+| `GET` | `/api/conversations/{id}` | One of your chats, with its messages and sources |
+| `PUT` | `/api/conversations/{id}` | Rename one of your chats |
+| `DELETE` | `/api/conversations/{id}` | Delete one of your chats |
 
 The OpenAPI description is at `/openapi/v1.json`.
 
@@ -234,12 +239,12 @@ src/
     Users/              User entity and roles
     Ingestion/          Text extraction, chunking, ingestion pipeline
     Retrieval/          Embeddings and the Qdrant vector store
-    Chat/               Prompt building, answer parsing, RAG chat service
+    Chat/               Saved chats; prompt building, answer parsing, RAG chat service
   InWiki.Application/   CQRS use cases, between the API and Core
     Messaging/          Command and query interfaces, dispatcher, Result, logging and validation behaviors
     Users/              Commands and queries for setup, sign-in and accounts; setup code
     Documents/          Commands and queries for uploads; the ingestion queue
-    Chat/               The streamed AskQuestion query
+    Chat/               Chat turns, saving answers, the chat list; the streamed AskQuestion query
     Status/             AI model status and the status query
   InWiki.Api/           ASP.NET Core Web API
     Endpoints/          HTTP endpoints that send commands and queries, and map results to HTTP

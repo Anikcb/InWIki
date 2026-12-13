@@ -1,21 +1,41 @@
 import { inject, Injectable } from '@angular/core';
 import { AuthService } from './auth.service';
-import { ChatEvent, ChatTurn } from './models';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+import { ChatEvent, Conversation, ConversationSummary } from './models';
 
 /**
- * Asks a question and streams the answer.
+ * Asks a question and streams the answer, and reads the user's saved chats.
+ * Without a conversation id, the question starts a new chat.
  * The API answers with Server-Sent Events. EventSource only supports GET,
  * so this reads the POST response stream with fetch and parses the events itself.
  */
 @Injectable({ providedIn: 'root' })
 export class ChatService {
   private readonly auth = inject(AuthService);
+  private readonly http = inject(HttpClient);
 
-  async *ask(question: string, history: ChatTurn[], signal?: AbortSignal): AsyncGenerator<ChatEvent> {
+  list(): Promise<ConversationSummary[]> {
+    return firstValueFrom(this.http.get<ConversationSummary[]>('/api/conversations'));
+  }
+
+  get(id: string): Promise<Conversation> {
+    return firstValueFrom(this.http.get<Conversation>(`/api/conversations/${id}`));
+  }
+
+  rename(id: string, title: string): Promise<ConversationSummary> {
+    return firstValueFrom(this.http.put<ConversationSummary>(`/api/conversations/${id}`, { title }));
+  }
+
+  delete(id: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`/api/conversations/${id}`));
+  }
+
+  async *ask(question: string, conversationId: string | null, signal?: AbortSignal): AsyncGenerator<ChatEvent> {
     const response = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.auth.token()}` },
-      body: JSON.stringify({ question, history }),
+      body: JSON.stringify({ question, conversationId }),
       signal,
     });
     if (response.status === 401) {

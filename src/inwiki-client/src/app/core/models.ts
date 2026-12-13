@@ -38,8 +38,34 @@ export interface ChatTurn {
   text: string;
 }
 
+/** A chat in the list. */
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  updatedAt: string;
+}
+
+/** A saved question or answer. */
+export interface StoredMessage {
+  id: number;
+  fromUser: boolean;
+  text: string;
+  sources: Source[];
+  cited: number[];
+  error: string | null;
+  createdAt: string;
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  updatedAt: string;
+  messages: StoredMessage[];
+}
+
 /** Events streamed by POST /api/chat. */
 export type ChatEvent =
+  | { type: 'conversation'; data: { id: string; title: string } }
   | { type: 'sources'; data: Source[] }
   | { type: 'token'; data: string }
   | { type: 'done'; data: number[] }
