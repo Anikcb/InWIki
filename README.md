@@ -6,6 +6,37 @@
 
 ## Tech stack
 
+```mermaid
+flowchart LR
+    User(["👤 Employee"]) --> FE
+
+    subgraph Docker["🐳 Docker Compose"]
+        FE["<b>Frontend</b><br/>Angular 22 · TypeScript<br/>Signals · Vitest"]
+        API["<b>Backend API</b><br/>ASP.NET Core 10 · C#<br/>CQRS · JWT + RBAC · xUnit"]
+        BG["<b>Background worker</b><br/>BackgroundService · Channels<br/>PdfPig"]
+        DB[("<b>Database</b><br/>SQLite · EF Core")]
+        VDB[("<b>Vector search</b><br/>Qdrant")]
+        AI["<b>Local AI</b><br/>Ollama · llama3.2<br/>nomic-embed-text"]
+    end
+
+    FE -- "REST + Server-Sent Events" --> API
+    API --> DB
+    API -- "search" --> VDB
+    API -- "generate answer" --> AI
+    API -- "upload queue" --> BG
+    BG -- "embed" --> AI
+    BG -- "store chunks" --> VDB
+
+    classDef fe fill:#dd0031,color:#fff,stroke:#a00025
+    classDef be fill:#512bd4,color:#fff,stroke:#3a1e9c
+    classDef data fill:#0f766e,color:#fff,stroke:#0b544f
+    classDef ai fill:#f59e0b,color:#000,stroke:#b45309
+    class FE fe
+    class API,BG be
+    class DB,VDB data
+    class AI ai
+```
+
 | Layer | Technology | Why I used it |
 |---|---|---|
 | Frontend | **Angular 22**, TypeScript, signals | Single-page app; a signal store keeps a chat streaming while you switch pages |
