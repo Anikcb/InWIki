@@ -183,6 +183,16 @@ app-status-banner { display: contents; }
   border-radius: var(--radius); padding: 6px 6px 6px 16px;
 }
 .composer:focus-within { border-color: var(--accent); }
+.limit-notice {
+  margin: 0 32px 10px; padding: 10px 10px 10px 14px; border-radius: 12px;
+  background: var(--tint-soft); border: 1px solid var(--highlight); color: #7C2D12;
+  font-size: 14px; line-height: 1.45; display: flex; align-items: flex-start; gap: 10px;
+}
+.limit-notice > svg { flex-shrink: 0; margin-top: 1px; color: var(--accent); }
+.limit-notice > div { flex: 1; }
+.limit-notice .count { font-weight: 700; font-variant-numeric: tabular-nums; }
+.limit-hint { margin: 0 32px 8px; font-size: 13px; color: var(--muted); }
+.composer .primary { min-width: 76px; font-variant-numeric: tabular-nums; }
 .composer input {
   flex: 1; min-width: 0; border: none; outline: none; height: 44px;
   font-size: 15px; background: transparent; color: var(--text);
@@ -371,7 +381,7 @@ td.email { overflow-wrap: anywhere; min-width: 150px; }
   .messages { overflow: visible; }
   .sources { border-left: none; border-top: 1px solid var(--border); }
   .chat-header, .messages { padding-left: 16px; padding-right: 16px; }
-  .composer, .banner { margin-left: 16px; margin-right: 16px; }
+  .composer, .banner, .limit-notice, .limit-hint { margin-left: 16px; margin-right: 16px; }
   .docs > :not(.chat-header):not(.banner) { margin: 0 16px; }
 }
 

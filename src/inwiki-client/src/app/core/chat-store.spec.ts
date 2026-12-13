@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AuthService } from './auth.service';
 import { ChatStore } from './chat-store';
+import { ChatLimitError, ChatService } from './chat.service';
 import { Conversation, LoginResponse } from './models';
 
 function signInAs(id: string): void {
@@ -105,5 +106,42 @@ describe('ChatStore', () => {
     await opening;
 
     expect(store.active()?.loadError).toBe('Chat not found.');
+  });
+
+  it('takes a refused question off the screen and counts down', async () => {
+    const store = TestBed.inject(ChatStore);
+    const api = TestBed.inject(ChatService);
+    // eslint-disable-next-line require-yield
+    api.ask = async function* () {
+      throw new ChatLimitError('You can ask up to 10 questions a minute.', 5, 10);
+    };
+    store.startNew();
+
+    const answer = await store.ask('Where do I park?');
+
+    expect(answer).toBeNull();
+    expect(store.active()!.messages).toEqual([]);
+    expect(store.active()!.busy).toBe(false);
+    expect(store.cooldown()?.limitPerMinute).toBe(10);
+    expect(store.waitSeconds()).toBe(5);
+    expect(await store.ask('Again?')).toBeNull(); // refused on the page, without asking the API
+
+    store.clearCooldown();
+    expect(store.waitSeconds()).toBe(0);
+  });
+
+  it('remembers how many questions are left', async () => {
+    const store = TestBed.inject(ChatStore);
+    const api = TestBed.inject(ChatService);
+    api.ask = async function* () {
+      yield { type: 'limit' as const, data: { left: 2, perMinute: 10 } };
+      yield { type: 'done' as const, data: [] };
+    };
+    store.startNew();
+
+    await store.ask('Where do I park?');
+
+    expect(store.questionsLeft()).toEqual({ left: 2, perMinute: 10 });
+    store.clearCooldown();
   });
 });

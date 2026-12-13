@@ -43,7 +43,19 @@ public static class ChatEndpoints
             {
                 if (start.RetryAfter is { } wait) http.Response.Headers.RetryAfter = ((int)wait.TotalSeconds).ToString();
                 return Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: "Too many questions",
-                    detail: start.RefusedMessage);
+                    detail: start.RefusedMessage, extensions: new Dictionary<string, object?>
+                    {
+                        // So the page can count down and explain the limit.
+                        ["retryAfterSeconds"] = start.RetryAfter is { } w ? (int)w.TotalSeconds : null,
+                        ["limitPerMinute"] = limiter.LimitPerMinute,
+                    });
+            }
+
+            // So the page can warn before someone runs out.
+            if (start.QuestionsLeft is { } left)
+            {
+                http.Response.Headers["X-Questions-Left"] = left.ToString();
+                http.Response.Headers["X-Questions-Per-Minute"] = limiter.LimitPerMinute.ToString();
             }
 
             // Freed when the answer is saved, and in any case when the request ends, however it ends

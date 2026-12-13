@@ -46,8 +46,21 @@ export class ChatService {
       // The API explains refusals (too many questions, a question that's too long) in ProblemDetails.
       const problem = await response.json().catch(() => null);
       const detail = typeof problem?.detail === 'string' ? problem.detail : null;
+      if (response.status === 429) {
+        throw new ChatLimitError(
+          detail ?? 'You’re asking very quickly. Please wait a moment and try again.',
+          typeof problem?.retryAfterSeconds === 'number' ? problem.retryAfterSeconds : null,
+          typeof problem?.limitPerMinute === 'number' ? problem.limitPerMinute : 0,
+        );
+      }
       if (detail) throw new UserFacingError(detail);
       throw new Error(`Chat request failed with status ${response.status}`);
+    }
+
+    const left = response.headers.get('X-Questions-Left');
+    const perMinute = response.headers.get('X-Questions-Per-Minute');
+    if (left !== null && perMinute !== null) {
+      yield { type: 'limit', data: { left: Number(left), perMinute: Number(perMinute) } };
     }
 
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -77,4 +90,14 @@ export function parseEvent(block: string): ChatEvent | null {
   }
   if (data.length === 0) return null;
   return { type, data: JSON.parse(data.join('\n')) } as ChatEvent;
+}
+
+/**
+ * The API refused the question because of the chat limit. Nothing was saved.
+ * retryAfterSeconds is null when the refusal is "one answer at a time", which has no fixed wait.
+ */
+export class ChatLimitError extends UserFacingError {
+  constructor(message: string, readonly retryAfterSeconds: number | null, readonly limitPerMinute: number) {
+    super(message);
+  }
 }

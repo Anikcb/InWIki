@@ -111,12 +111,40 @@
     }
   </div>
 
+  @if (store.cooldown(); as cooldown) {
+    <div class="limit-notice" role="status">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <div>
+        @if (cooldown.until !== null) {
+          <strong>Please slow down a little.</strong>
+          @if (cooldown.limitPerMinute > 0) { You can ask up to {{ cooldown.limitPerMinute }} questions a minute. }
+          You can ask again in <span class="count">{{ store.waitSeconds() }} {{ store.waitSeconds() === 1 ? 'second' : 'seconds' }}</span>.
+          Your question is still in the box.
+        } @else {
+          <strong>One question at a time.</strong> {{ cooldown.message }}
+        }
+      </div>
+      <button type="button" class="icon-button small" aria-label="Close" title="Close" (click)="store.clearCooldown()">
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  } @else if (lowOnQuestions(); as limit) {
+    <p class="limit-hint" role="status">
+      @if (limit.left === 0) {
+        That was your last question for this minute. Questions come back one minute after you asked them.
+      } @else {
+        {{ limit.left }} {{ limit.left === 1 ? 'question' : 'questions' }} left this minute (up to {{ limit.perMinute }} a minute).
+      }
+    </p>
+  }
   <form class="composer" (ngSubmit)="ask(question)">
     <label for="question" class="visually-hidden">Ask a question</label>
     <input id="question" name="question" #questionModel="ngModel" [(ngModel)]="question" autocomplete="off" [disabled]="busy() || !!chat()?.loading || !!chat()?.loadError"
            [placeholder]="messages().length === 0 ? 'Ask anything about your documents…' : 'Ask a follow-up question…'" />
     <!-- Not disabled for an empty box: a disabled button would make the browser ignore Enter. Empty questions are ignored in ask(). -->
-    <button type="submit" class="primary" [disabled]="busy()">Ask</button>
+    <button type="submit" class="primary" [disabled]="busy() || store.waitSeconds() > 0">
+      {{ store.waitSeconds() > 0 ? 'Wait ' + store.waitSeconds() + 's' : 'Ask' }}
+    </button>
   </form>
 </main>
 

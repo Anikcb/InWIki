@@ -2,7 +2,7 @@ import { computed, effect, inject, Injectable, signal, untracked } from '@angula
 import { Router } from '@angular/router';
 import { parseAnswer, Segment } from './answer-parser';
 import { AuthService, errorMessage } from './auth.service';
-import { ChatService } from './chat.service';
+import { ChatLimitError, ChatService } from './chat.service';
 import { ConversationSummary, Source, StoredMessage } from './models';
 
 export interface ChatMessage {
@@ -19,6 +19,14 @@ export interface ChatMessage {
 }
 
 /** One open chat. A new chat has no id until the API saves its first question. */
+/** Why the last question was refused by the chat limit, and when asking works again. */
+export interface ChatCooldown {
+  message: string;
+  /** When asking works again (ms since epoch), or null for "wait until your other answer finishes". */
+  until: number | null;
+  limitPerMinute: number;
+}
+
 export interface ChatState {
   key: string;
   id: string | null;
@@ -46,6 +54,15 @@ export class ChatStore {
   private nextMessage = 1;
   private nextDraft = 1;
   private owner: string | null = null;
+
+  /** Set while the chat limit refuses questions. Shared by every chat: the limit is per person. */
+  readonly cooldown = signal<ChatCooldown | null>(null);
+  /** Seconds until asking works again, counted down every second. 0 when not waiting on a clock. */
+  readonly waitSeconds = signal(0);
+  /** How many questions are left this minute, after the last one. Shown when it gets low. */
+  readonly questionsLeft = signal<{ left: number; perMinute: number } | null>(null);
+  private cooldownTimer: ReturnType<typeof setInterval> | undefined;
+  private questionsLeftTimer: ReturnType<typeof setTimeout> | undefined;
 
   readonly conversations = signal<ConversationSummary[]>([]);
   readonly listLoaded = signal(false);
@@ -113,17 +130,22 @@ export class ChatStore {
     }
   }
 
-  /** Asks in the chat on screen. Returns the finished answer, or null if nothing was asked. */
+  /**
+   * Asks in the chat on screen. Returns the finished answer, or null if nothing was asked; when the
+   * chat limit refused the question, {@link cooldown} says why.
+   */
   async ask(text: string): Promise<ChatMessage | null> {
     const question = text.trim();
-    if (!question) return null;
+    if (!question || this.waitSeconds() > 0) return null;
+    this.clearCooldown();
     if (!this.active()) this.startNew();
     const chat = this.active()!;
     if (chat.busy || chat.loading || chat.loadError) return null;
 
     let key = chat.key;
+    const asked = this.newMessage(true, question);
     const answer: ChatMessage = { ...this.newMessage(false, ''), pending: true, stage: 'searching' };
-    this.update(key, (c) => ({ ...c, busy: true, messages: [...c.messages, this.newMessage(true, question), answer] }));
+    this.update(key, (c) => ({ ...c, busy: true, messages: [...c.messages, asked, answer] }));
 
     const abort = new AbortController();
     this.aborts.add(abort);
@@ -150,10 +172,19 @@ export class ChatStore {
           case 'error':
             setAnswer({ error: event.data });
             break;
+          case 'limit':
+            this.showQuestionsLeft(event.data);
+            break;
         }
       }
     } catch (err) {
       if ((err as Error).name === 'AbortError' || !this.auth.signedIn()) return null;
+      if (err instanceof ChatLimitError) {
+        // Nothing was saved, so take the question back off the screen: the page puts it back in the box.
+        this.update(key, (c) => ({ ...c, busy: false, messages: c.messages.filter((m) => m !== asked && m.key !== answer.key) }));
+        this.startCooldown(err);
+        return null;
+      }
       setAnswer({ error: errorMessage(err, 'Sorry, InWiki couldn’t answer. Check that the API is running, then try again.') });
     } finally {
       this.aborts.delete(abort);
@@ -208,7 +239,41 @@ export class ChatStore {
     });
   }
 
+  private startCooldown(err: ChatLimitError): void {
+    this.clearCooldown();
+    this.questionsLeft.set(null);
+    const until = err.retryAfterSeconds !== null ? Date.now() + err.retryAfterSeconds * 1000 : null;
+    this.cooldown.set({ message: err.message, until, limitPerMinute: err.limitPerMinute });
+    if (until === null) return;
+
+    const tick = () => {
+      const seconds = Math.ceil((until - Date.now()) / 1000);
+      if (seconds > 0) this.waitSeconds.set(seconds);
+      else this.clearCooldown();
+    };
+    tick();
+    this.cooldownTimer = setInterval(tick, 250);
+  }
+
+  /** Clears the refusal notice. */
+  clearCooldown(): void {
+    clearInterval(this.cooldownTimer);
+    this.cooldownTimer = undefined;
+    this.cooldown.set(null);
+    this.waitSeconds.set(0);
+  }
+
+  private showQuestionsLeft(limit: { left: number; perMinute: number }): void {
+    this.questionsLeft.set(limit);
+    // A minute after the last question, the full limit is back.
+    clearTimeout(this.questionsLeftTimer);
+    this.questionsLeftTimer = setTimeout(() => this.questionsLeft.set(null), 60_000);
+  }
+
   private reset(): void {
+    this.clearCooldown();
+    clearTimeout(this.questionsLeftTimer);
+    this.questionsLeft.set(null);
     this.aborts.forEach((a) => a.abort());
     this.aborts.clear();
     this.chats.set(new Map());

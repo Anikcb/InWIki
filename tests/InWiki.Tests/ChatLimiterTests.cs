@@ -6,7 +6,15 @@ namespace InWiki.Tests;
 
 public class ChatLimiterTests
 {
-    private static ChatLimiter Limiter(int perMinute) => new(Options.Create(new InWikiOptions { ChatLimitPerMinute = perMinute }));
+    private static ChatLimiter Limiter(int perMinute, TimeProvider? clock = null) =>
+        new(Options.Create(new InWikiOptions { ChatLimitPerMinute = perMinute }), clock);
+
+    private sealed class FakeClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 13, 9, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
 
     /// <summary>Asks and lets the answer finish right away.</summary>
     private static ChatStart Ask(ChatLimiter limiter, Guid user, bool counts = true)
@@ -19,7 +27,7 @@ public class ChatLimiterTests
     [Fact]
     public void Allows_the_limit_then_refuses_with_a_wait()
     {
-        using var limiter = Limiter(3);
+        var limiter = Limiter(3);
         var user = Guid.NewGuid();
 
         Assert.True(Ask(limiter, user).IsStarted);
@@ -28,15 +36,27 @@ public class ChatLimiterTests
         var refused = Ask(limiter, user);
 
         Assert.False(refused.IsStarted);
-        Assert.Contains("asking very quickly", refused.RefusedMessage);
+        Assert.Contains("up to 3 questions a minute", refused.RefusedMessage);
         Assert.NotNull(refused.RetryAfter);
         Assert.InRange(refused.RetryAfter!.Value.TotalSeconds, 1, 60);
     }
 
     [Fact]
+    public void Says_how_many_questions_are_left()
+    {
+        var limiter = Limiter(3);
+        var user = Guid.NewGuid();
+
+        Assert.Equal(2, Ask(limiter, user).QuestionsLeft);
+        Assert.Equal(1, Ask(limiter, user).QuestionsLeft);
+        Assert.Null(Ask(limiter, user, counts: false).QuestionsLeft); // small talk doesn't count
+        Assert.Equal(0, Ask(limiter, user).QuestionsLeft);
+    }
+
+    [Fact]
     public void Each_person_has_their_own_limit()
     {
-        using var limiter = Limiter(1);
+        var limiter = Limiter(1);
         var rahim = Guid.NewGuid();
         var sara = Guid.NewGuid();
 
@@ -48,7 +68,7 @@ public class ChatLimiterTests
     [Fact]
     public void Small_talk_does_not_count()
     {
-        using var limiter = Limiter(1);
+        var limiter = Limiter(1);
         var user = Guid.NewGuid();
 
         for (var i = 0; i < 5; i++) Assert.True(Ask(limiter, user, counts: false).IsStarted);
@@ -58,7 +78,7 @@ public class ChatLimiterTests
     [Fact]
     public void One_answer_at_a_time()
     {
-        using var limiter = Limiter(10);
+        var limiter = Limiter(10);
         var user = Guid.NewGuid();
 
         var first = limiter.TryStart(user, true);
@@ -77,7 +97,7 @@ public class ChatLimiterTests
     [Fact]
     public void Waiting_for_an_answer_does_not_use_up_the_limit()
     {
-        using var limiter = Limiter(2);
+        var limiter = Limiter(2);
         var user = Guid.NewGuid();
 
         var answering = limiter.TryStart(user, true);
@@ -90,9 +110,33 @@ public class ChatLimiterTests
     [Fact]
     public void Zero_turns_the_per_minute_limit_off()
     {
-        using var limiter = Limiter(0);
+        var limiter = Limiter(0);
         var user = Guid.NewGuid();
 
         for (var i = 0; i < 50; i++) Assert.True(Ask(limiter, user).IsStarted);
+    }
+
+    [Fact]
+    public void The_wait_is_exactly_until_the_oldest_question_is_a_minute_old()
+    {
+        var clock = new FakeClock();
+        var limiter = Limiter(2, clock);
+        var user = Guid.NewGuid();
+
+        Assert.True(Ask(limiter, user).IsStarted);       // 09:00:00
+        clock.Now = clock.Now.AddSeconds(20);
+        Assert.True(Ask(limiter, user).IsStarted);       // 09:00:20
+        clock.Now = clock.Now.AddSeconds(5);
+
+        var refused = Ask(limiter, user);                // 09:00:25
+        Assert.Equal(TimeSpan.FromSeconds(35), refused.RetryAfter);
+        Assert.Contains("wait 35 seconds", refused.RefusedMessage);
+
+        clock.Now = clock.Now.AddSeconds(34);
+        Assert.False(Ask(limiter, user).IsStarted);      // 09:00:59, one second early
+        clock.Now = clock.Now.AddSeconds(1);
+        var again = Ask(limiter, user);                  // 09:01:00, the first question no longer counts
+        Assert.True(again.IsStarted);
+        Assert.Equal(0, again.QuestionsLeft);
     }
 }

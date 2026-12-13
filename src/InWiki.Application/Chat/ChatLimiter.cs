@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Threading.RateLimiting;
 using InWiki.Core;
 using Microsoft.Extensions.Options;
 
@@ -10,26 +9,22 @@ namespace InWiki.Application.Chat;
 /// <see cref="InWikiOptions.ChatLimitPerMinute"/> questions a minute, and one answer at a time.
 /// Counted per account, not per computer, so a whole office behind one address isn't limited together.
 /// </summary>
-public sealed class ChatLimiter : IDisposable
+public sealed class ChatLimiter
 {
-    private readonly PartitionedRateLimiter<Guid>? perMinute;
+    private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
+
+    private readonly TimeProvider clock;
     private readonly ConcurrentDictionary<Guid, byte> answering = new();
+    // When each person asked their questions in the last minute, oldest first.
+    private readonly ConcurrentDictionary<Guid, Queue<DateTimeOffset>> asked = new();
 
-    public ChatLimiter(IOptions<InWikiOptions> options)
+    /// <summary>Questions allowed a minute, or 0 when there's no limit.</summary>
+    public int LimitPerMinute { get; }
+
+    public ChatLimiter(IOptions<InWikiOptions> options, TimeProvider? clock = null)
     {
-        var limit = options.Value.ChatLimitPerMinute;
-        if (limit <= 0) return; // 0 turns the per-minute limit off.
-
-        perMinute = PartitionedRateLimiter.Create<Guid, Guid>(userId => RateLimitPartition.GetSlidingWindowLimiter(
-            userId,
-            _ => new SlidingWindowRateLimiterOptions
-            {
-                PermitLimit = limit,
-                Window = TimeSpan.FromMinutes(1),
-                SegmentsPerWindow = 6, // frees up questions every 10 seconds, not all at once after a minute
-                QueueLimit = 0,
-                AutoReplenishment = true,
-            }));
+        this.clock = clock ?? TimeProvider.System;
+        LimitPerMinute = Math.Max(0, options.Value.ChatLimitPerMinute); // 0 turns the per-minute limit off.
     }
 
     /// <summary>
@@ -42,23 +37,32 @@ public sealed class ChatLimiter : IDisposable
         if (!answering.TryAdd(userId, 0))
             return ChatStart.Refused("Please wait until the answer you're getting now is finished, then ask again.", null);
 
-        if (countsTowardLimit && perMinute is not null)
+        int? left = null;
+        if (countsTowardLimit && LimitPerMinute > 0)
         {
-            using var lease = perMinute.AttemptAcquire(userId);
-            if (!lease.IsAcquired)
+            var times = asked.GetOrAdd(userId, _ => new Queue<DateTimeOffset>());
+            lock (times)
             {
-                answering.TryRemove(userId, out _);
-                var wait = lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter) ? retryAfter : TimeSpan.FromSeconds(10);
-                var seconds = Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds));
-                return ChatStart.Refused(
-                    $"You're asking very quickly. Please wait {seconds} seconds and try again.", TimeSpan.FromSeconds(seconds));
+                var now = clock.GetUtcNow();
+                while (times.Count > 0 && now - times.Peek() >= Window) times.Dequeue();
+
+                if (times.Count >= LimitPerMinute)
+                {
+                    answering.TryRemove(userId, out _);
+                    // Exactly when the oldest question of the last minute stops counting.
+                    var seconds = Math.Max(1, (int)Math.Ceiling((times.Peek() + Window - now).TotalSeconds));
+                    return ChatStart.Refused(
+                        $"You can ask up to {LimitPerMinute} questions a minute. Please wait {seconds} seconds and try again.",
+                        TimeSpan.FromSeconds(seconds));
+                }
+
+                times.Enqueue(now);
+                left = LimitPerMinute - times.Count;
             }
         }
 
-        return ChatStart.Started(new Slot(() => answering.TryRemove(userId, out _)));
+        return ChatStart.Started(new Slot(() => answering.TryRemove(userId, out _)), left);
     }
-
-    public void Dispose() => perMinute?.Dispose();
 
     private sealed class Slot(Action release) : IDisposable
     {
@@ -72,11 +76,12 @@ public sealed class ChatLimiter : IDisposable
 }
 
 /// <summary>Whether an answer may start: a slot to dispose when it's done, or why not and when to retry.</summary>
-public sealed record ChatStart(IDisposable? Slot, string? RefusedMessage, TimeSpan? RetryAfter)
+/// <param name="QuestionsLeft">How many more questions may be asked right now, when this one counted.</param>
+public sealed record ChatStart(IDisposable? Slot, string? RefusedMessage, TimeSpan? RetryAfter, int? QuestionsLeft = null)
 {
     public bool IsStarted => Slot is not null;
 
-    public static ChatStart Started(IDisposable slot) => new(slot, null, null);
+    public static ChatStart Started(IDisposable slot, int? questionsLeft = null) => new(slot, null, null, questionsLeft);
 
     public static ChatStart Refused(string message, TimeSpan? retryAfter) => new(null, message, retryAfter);
 }

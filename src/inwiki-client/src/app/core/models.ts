@@ -92,7 +92,9 @@ export type ChatEvent =
   | { type: 'sources'; data: Source[] }
   | { type: 'token'; data: string }
   | { type: 'done'; data: number[] }
-  | { type: 'error'; data: string };
+  | { type: 'error'; data: string }
+  /** Not sent by the API as an event: made from the response headers, when the question counted toward the limit. */
+  | { type: 'limit'; data: { left: number; perMinute: number } };
 
 /** What someone may do. Separate from their job title: a CEO can be a Member. */
 export type UserRole = 'Member' | 'Editor' | 'Admin';

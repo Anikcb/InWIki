@@ -89,17 +89,29 @@ export class Ask implements OnInit {
   }
 
   async ask(text: string): Promise<void> {
-    if (this.busy() || !text.trim()) return;
+    if (this.busy() || !text.trim() || this.store.waitSeconds() > 0) return;
     // Clear the box through its form control. Setting only the field can be missed when Enter
     // comes before the screen has caught up with the typing.
     this.question = '';
     this.questionInput()?.control.setValue('');
     const answer = await this.store.ask(text);
 
+    // Refused by the chat limit: nothing was asked, so give the question back to edit or send later.
+    if (!answer && this.store.cooldown() && !this.question) {
+      this.question = text;
+      this.questionInput()?.control.setValue(text);
+    }
+
     // Show the first source, if this chat is still on screen.
     const first = answer ? this.shownSourcesOf(answer)[0] : undefined;
     if (answer && first && this.messages().some((m) => m.key === answer.key)) this.select(answer, first.number);
   }
+
+  /** "You have 2 questions left this minute", shown only when few are left. */
+  protected readonly lowOnQuestions = computed(() => {
+    const limit = this.store.questionsLeft();
+    return limit && limit.perMinute > 0 && limit.left <= Math.min(3, limit.perMinute - 1) ? limit : null;
+  });
 
   protected newChat(): void {
     this.router.navigateByUrl('/');
