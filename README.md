@@ -60,8 +60,6 @@ flowchart LR
 - **Large uploads blocked requests.** → Uploads return at once and a background worker processes a queue. I later found one failing file could stop the whole worker, and a file deleted mid-processing left vectors behind. Now each file is isolated, and leftovers are cleaned up on startup.
 - **The vector database was open to the network.** Qdrant has no login, so anyone on the Wi-Fi could read every salary, bypassing all access rules. → Qdrant and Ollama now listen only on `127.0.0.1`; the app reaches them over Docker's internal network.
 - **One user could overload the shared local model.** → A per-user limit (10 questions a minute, one answer at a time) with a live countdown in the UI. The built-in rate limiter reported wrong wait times, so I wrote a small exact one, tested with a fake clock.
-- **Old sign-ins kept working after a role change.** → Each token carries a security stamp that is checked on every request; changing a role or password signs out old sessions.
-- **Chats disappeared when switching pages.** → Chats are saved on the server, and an app-wide Angular signal store keeps an answer streaming even while you look at another page.
 
 ## Screenshots
 
