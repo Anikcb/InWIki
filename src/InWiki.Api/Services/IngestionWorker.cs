@@ -19,22 +19,36 @@ public sealed class IngestionWorker(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await RequeueUnfinishedAsync(stoppingToken);
-        await LabelAccessAsync(stoppingToken);
+        await TidyVectorStoreAsync(stoppingToken);
         await aiStatus.WaitUntilReadyAsync(stoppingToken);
 
         await foreach (var documentId in queue.ReadAllAsync(stoppingToken))
         {
-            await ingestion.ProcessAsync(documentId, stoppingToken);
+            // One document going wrong must not stop the others: an error escaping this loop would
+            // end the background service, and with it the whole app.
+            try
+            {
+                await ingestion.ProcessAsync(documentId, stoppingToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Processing document {Document} failed unexpectedly; moving on to the next one", documentId);
+            }
         }
     }
 
     /// <summary>
-    /// Labels every processed document's passages in the vector database with who can use them, as
-    /// saved. This brings passages from before access labels existed up to date, and repairs any label
-    /// a crash left behind. Until it has run, unlabelled passages match no search (they stay hidden).
+    /// Brings the vector database in line with the saved documents, before any processing starts:
+    /// <list type="bullet">
+    /// <item>removes passages of documents that no longer exist (for example one deleted while it was
+    /// being processed), so nothing deleted stays stored;</item>
+    /// <item>labels every processed document's passages with who can use them, as saved. This updates
+    /// passages from before access labels existed and repairs any label a crash left behind. Until it
+    /// has run, unlabelled passages match no search (they stay hidden).</item>
+    /// </list>
     /// Waits for Qdrant if it isn't up yet.
     /// </summary>
-    private async Task LabelAccessAsync(CancellationToken ct)
+    private async Task TidyVectorStoreAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
@@ -42,17 +56,20 @@ public sealed class IngestionWorker(
             {
                 await using var db = await dbFactory.CreateDbContextAsync(ct);
                 var documents = await db.Documents
-                    .Where(d => d.Status == DocumentStatus.Ready)
-                    .Select(d => new { d.Id, Access = new DocumentAccess(d.Visibility, d.PersonId) })
+                    .Select(d => new { d.Id, d.Status, Access = new DocumentAccess(d.Visibility, d.PersonId) })
                     .ToListAsync(ct);
 
+                var removed = await vectorStore.DeleteAllExceptAsync(documents.Select(d => d.Id).ToList(), ct);
+                if (removed > 0) logger.LogInformation("Removed {Count} leftover passages of deleted documents", removed);
+
                 await vectorStore.EnsureAccessIndexesAsync(ct);
-                foreach (var document in documents)
+                var ready = documents.Where(d => d.Status == DocumentStatus.Ready).ToList();
+                foreach (var document in ready)
                 {
                     await vectorStore.SetAccessAsync(document.Id, document.Access, ct);
                 }
 
-                logger.LogInformation("Checked who can use {Count} documents", documents.Count);
+                logger.LogInformation("Checked who can use {Count} documents", ready.Count);
                 return;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

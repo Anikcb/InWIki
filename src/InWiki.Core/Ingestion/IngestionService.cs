@@ -17,6 +17,21 @@ public sealed class IngestionService(
 {
     public async Task ProcessAsync(Guid documentId, CancellationToken ct)
     {
+        try
+        {
+            await ProcessDocumentAsync(documentId, ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // The document was deleted while it was being processed. Its row and file are gone, but
+            // passages saved meanwhile would stay in the vector database: remove them too.
+            logger.LogInformation("Document {Document} was deleted while being processed; removing its passages", documentId);
+            await vectorStore.DeleteDocumentAsync(documentId, CancellationToken.None);
+        }
+    }
+
+    private async Task ProcessDocumentAsync(Guid documentId, CancellationToken ct)
+    {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var document = await db.Documents.FindAsync([documentId], ct);
         if (document is null) return;

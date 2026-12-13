@@ -123,6 +123,29 @@ public sealed class QdrantVectorStore(QdrantClient client, IOptions<InWikiOption
             cancellationToken: ct);
     }
 
+    /// <summary>
+    /// Removes every passage whose document is not in <paramref name="documentIds"/>: leftovers of
+    /// deleted documents. Returns how many were removed. Only safe while no document is being processed.
+    /// </summary>
+    public async Task<ulong> DeleteAllExceptAsync(IReadOnlyList<Guid> documentIds, CancellationToken ct)
+    {
+        if (!await client.CollectionExistsAsync(_collection, ct)) return 0;
+
+        var leftovers = new Filter();
+        if (documentIds.Count > 0)
+        {
+            leftovers.MustNot.Add(Match("documentId", documentIds.Select(id => id.ToString()).ToList()));
+        }
+
+        var count = await client.CountAsync(_collection, leftovers, exact: true, cancellationToken: ct);
+        if (count > 0)
+        {
+            await client.DeleteAsync(_collection, leftovers, wait: true, cancellationToken: ct);
+        }
+
+        return count;
+    }
+
     /// <summary>Adds the search indexes for the access fields to a collection made before they existed.</summary>
     public async Task EnsureAccessIndexesAsync(CancellationToken ct)
     {
