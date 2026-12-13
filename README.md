@@ -6,17 +6,17 @@
 
 ## Tech stack
 
-| Layer | Technology | What it does here |
+| Layer | Technology | Why I used it |
 |---|---|---|
-| Frontend | **Angular 22**, TypeScript, signals | Chat, document upload and user management as a single-page app |
-| Backend | **ASP.NET Core 10** minimal API, **CQRS** | Every rule is enforced here; each feature is a small, testable command or query |
-| AI | **Ollama** running **llama3.2** + **nomic-embed-text**, **Microsoft.Extensions.AI** | Local language model writes answers; embedding model turns text into vectors |
-| Search | **Qdrant** vector database | Finds passages by meaning, filtered by who may see them |
+| Frontend | **Angular 22**, TypeScript, signals | Single-page app; a signal store keeps a chat streaming while you switch pages |
+| Backend | **ASP.NET Core 10** minimal API, **CQRS** | Every use case is one small command or query with its own validator and handler, so rules are easy to test |
+| AI | **Ollama** (**llama3.2** + **nomic-embed-text**), **Microsoft.Extensions.AI** | Runs locally, so company data never leaves the server; the abstraction makes models swappable |
+| Search | **Qdrant** vector database | Semantic search with payload filters, used to enforce who can see what |
 | Data | **EF Core** + **SQLite** | Users, roles, documents and saved chats, with migrations |
-| Auth | **JWT**, role-based policies (RBAC), Identity password hashing | Sign-in and three roles: Member, Editor, Admin |
-| Real-time | **Server-Sent Events** | Answers stream word by word |
-| Background | **BackgroundService** + **Channels** | Uploads are processed in a queue without blocking |
-| Other | **PdfPig** (PDF text), **MailKit** (email invites) | Page-aware PDF reading; invitation and reset emails |
+| Auth | **JWT**, role-based policies, security stamps | Three roles (Member, Editor, Admin); role or password changes sign out old sessions |
+| Real-time | **Server-Sent Events** | Answers stream word by word instead of after a long wait |
+| Background | **BackgroundService** + **Channels** | Uploads are queued and processed without blocking requests |
+| Other | **PdfPig**, **MailKit** | Page-aware PDF text for citations; invitation and reset emails |
 | DevOps | **Docker Compose** | One command starts the app, Qdrant and Ollama |
 | Testing | **xUnit** (130 tests), **Vitest** | Backend rules and frontend state |
 
@@ -75,31 +75,16 @@ Updating knowledge is just uploading a new file, and every answer can be traced 
 
 ## Features
 
-- **Ask questions in plain language** and get short answers with numbered citations like `[1]`.
-- **Source viewer (Editors and Admins):** click a citation to see the exact passage, the file and page, and open the original document. This lets the people who manage documents check the answers.
-- **A wall around documents for Members:** Members get the answer only, with no citations, passages or file names. The API itself leaves these out for Members (in the live answer and in saved chats), so they can't be reached by calling it directly either. The answer text itself comes from the documents a person may use, which is what document access (below) controls.
-- **Who can use each document:** every upload is marked for **Everyone** (handbooks, policies), **Editors and Admins** (salary sheets, staff lists) or **one person** (their contract or salary letter), and it can be changed later. Each question searches only the documents its asker may use. The filter runs inside the vector database, so other passages never reach the model and no wording of a question can get them out. A Member asking "What is my salary?" finds only their own letter; asking about someone else's finds nothing. Personal documents are only for their person: not even Admins get answers from someone else's.
-- **No guessing:** InWiki never makes up an answer. If a question has nothing to do with the documents ("write me a poem"), it says the question doesn't seem to be related to HR and asks for something HR can answer. If it is on topic but the documents don't cover it, it says so and suggests contacting HR. Both replies can be changed in the settings (`OffTopicAnswer`, `NotInDocumentsAnswer`).
-- **Fair use of the AI model:** each person can ask up to 10 questions a minute and get one answer at a time, so nobody can slow it down for everyone else. When only a few questions are left, a note under the chat says so; anyone over the limit sees a countdown, and their question stays in the box to send when it ends.
-- **Small talk:** greetings ("hi", "good morning"), thanks, goodbyes and questions like "what can you do?" get a friendly reply that uses the person's first name, instantly and without a search. "Hi, where do I park?" is still answered from the documents.
-- **Follow-up questions:** the conversation history is used, so "and for part-time staff?" works.
-- **Saved chats:** each person has their own list of chats, private to them. Start a **New chat** at any time, go back to an older one, rename or delete it. Chats are saved on the server, so they survive leaving the page, a reload or another device, and an answer keeps coming in while you look at Documents.
-- **Streaming answers** that appear word by word, sent from the API as Server-Sent Events.
-- **Sign-in with roles:** what someone can do is set by their role, not their job title:
-
-  | Role | Can do |
-  |---|---|
-  | **Member** | Ask questions and get answers only: no citations, passages, file names, Documents page or files |
-  | **Editor** | Also upload and manage documents (for example HR or team leads) |
-  | **Admin** | Also add people, set roles and job titles, and reset passwords (for example IT) |
-
-  A job title such as "CEO" or "HR Manager" is only a label, so a CEO can be a Member.
-- **Secure first-time setup:** the first Admin can only be created with a one-time setup code from the server log, so nobody else can claim a fresh installation.
-- **Email invitations:** an Admin invites people by email, and they choose their own password, so nobody else ever knows it. Without a mail server, the Admin gets the invitation link to pass on.
-- **Forgot password:** people get a reset link by email. Links work once, expire (7 days for invitations, 1 hour for resets), and only their hash is stored. A new password signs out the account's other sessions.
-- **Document management:** upload PDF, TXT and Markdown files, follow their processing status, retry failures and delete documents.
-- **Background ingestion:** uploads return immediately while a worker chunks and embeds them.
-- **One-command setup** with Docker Compose. The AI models download automatically on first start.
+- **Plain-language Q&A** with numbered citations `[1]`, streamed word by word.
+- **Per-document access:** each file is for **Everyone**, **Editors and Admins**, or **one person**. Filtering happens inside the vector search, so no question can pull out passages the asker may not see.
+- **Members see answers only:** the API strips citations, passages and file names for them.
+- **Source viewer** for Editors and Admins: click a citation to see the exact passage, file and page.
+- **No guessing:** fixed replies for off-topic questions and for questions the documents don't answer.
+- **Follow-up questions** and **saved chats** per user (rename, delete, survive reloads).
+- **Fair use:** 10 questions a minute and one answer at a time per person, with a live countdown.
+- **Roles:** Member (ask), Editor (also manage documents), Admin (also manage users). Job titles are only labels.
+- **Secure setup:** first Admin needs a one-time setup code; email invitations and password resets with expiring, single-use links.
+- **Document management:** upload PDF, TXT and Markdown, track processing, retry failures, delete.
 
 ## Getting started
 
@@ -246,56 +231,6 @@ Settings are in `src/InWiki.Api/appsettings.json`. Any of them can be overridden
 | `Smtp:Username`, `Smtp:Password` | empty | Mail server sign-in, if it needs one |
 | `Smtp:From` | Username | Sender, like `InWiki <inwiki@example.com>` |
 | `Smtp:Security` | `Auto` | `Auto`, `StartTls`, `SslOnConnect` or `None` |
-
-## Backend architecture (CQRS)
-
-The backend separates **commands** (they change data) from **queries** (they only read). Every use case is one small message with one handler:
-
-| Commands (write) | Queries (read) |
-|---|---|
-| `SetUpFirstAdmin`, `SignIn`, `CreateUser`, `UpdateUser`, `ResetPassword`, `ChangeOwnPassword`, `DeleteUser` | `GetSetupStatus`, `GetUser`, `ListUsers` |
-| `UploadDocument`, `RetryDocument`, `DeleteDocument` | `ListDocuments`, `GetDocumentFile`, `GetStatus`, `AskQuestion` (streamed) |
-
-A request goes through these layers:
-
-```
-HTTP endpoint  ->  ISender (dispatcher)  ->  LoggingBehavior  ->  ValidationBehavior  ->  Handler  ->  SQLite / Qdrant / Ollama
-     ^                                                                                       |
-     +------------------- Result<T> or Error, mapped to 200 / 400 / 401 / 404 / 409 <---------+
-```
-
-- **Endpoints** (`InWiki.Api/Endpoints`) only translate HTTP into a command or query and the result back into HTTP. They contain no business rules.
-- **The dispatcher** (`ISender`) finds the one handler for a message in the DI container, and runs it inside the **pipeline behaviors**: logging (with timing and the reason for failures) and validation.
-- **Validators** check input before the handler runs, so handlers only see valid requests.
-- **Handlers** hold the rules. Commands load and save entities. Queries read only the columns they need, straight into response records, with no change tracking.
-- **Expected failures** are returned as `Result` with an `Error` kind, not thrown. Exceptions are only for real faults.
-- **Adding a use case:** create one file in `InWiki.Application/<Feature>/Commands` or `Queries` with the message, its validator and its handler. It is registered automatically, and a test fails if any message has no handler.
-
-## Project structure
-
-```
-src/
-  InWiki.Core/          RAG logic, independent of the UI
-    Documents/          Document entity, EF Core context and migrations, file storage
-    Users/              User entity and roles
-    Ingestion/          Text extraction, chunking, ingestion pipeline
-    Retrieval/          Embeddings and the Qdrant vector store
-    Chat/               Saved chats; prompt building, answer parsing, RAG chat service
-  InWiki.Application/   CQRS use cases, between the API and Core
-    Messaging/          Command and query interfaces, dispatcher, Result, logging and validation behaviors
-    Users/              Commands and queries for setup, sign-in and accounts; setup code
-    Documents/          Commands and queries for uploads; the ingestion queue
-    Chat/               Chat turns, saving answers, the chat list; the streamed AskQuestion query
-    Status/             AI model status and the status query
-  InWiki.Api/           ASP.NET Core Web API
-    Endpoints/          HTTP endpoints that send commands and queries, and map results to HTTP
-    Services/           Sign-in tokens, background ingestion worker, model setup
-  inwiki-client/        Angular frontend
-    src/app/core/       API, auth (service, interceptor, guards), streaming chat, citation parser
-    src/app/pages/      Sign-in, Ask, Documents, Users and Account pages
-tests/
-  InWiki.Tests/         Tests for the dispatcher, user handlers (on a temporary SQLite database), setup code, chunking, prompts and citations
-```
 
 ## Running the tests
 
