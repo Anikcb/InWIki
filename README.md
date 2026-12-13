@@ -168,43 +168,6 @@ The Qdrant dashboard at http://localhost:6333/dashboard shows the stored chunks.
 
 Docker Compose publishes Qdrant (`6333`, `6334`) and Ollama (`11434`) on `127.0.0.1` only, so they can be reached from this computer but not from the network. This matters: Qdrant has no login and stores the text of every document, so if it were open to the network, anyone on it could read salary sheets and personal letters directly, skipping InWiki's sign-in and access rules. The web app reaches both over Docker's internal network. Only the app's own port (`8080`) is open to others. Don't change these ports to `0.0.0.0` or remove the `127.0.0.1:` prefix.
 
-## API
-
-All routes except sign-in need a token in the `Authorization: Bearer …` header. **Editor** means editors and admins.
-
-| Method | Route | What it does |
-|---|---|---|
-| `GET` | `/api/auth/setup` | Whether the first account still has to be created (no sign-in needed) |
-| `POST` | `/api/auth/setup` | Create the first account as Admin. Needs the one-time setup code, and only works while there are no users |
-| `POST` | `/api/auth/login` | Sign in with email and password. Returns a token (valid for 8 hours) and the user |
-| `GET` | `/api/auth/me` | The signed-in user |
-| `POST` | `/api/auth/password` | Change your own password. Returns a new token; other sessions are signed out |
-| `POST` | `/api/auth/forgot-password` | Email a reset link. Always answers 204, whether or not the email has an account |
-| `POST` | `/api/auth/password-link` | Check an invitation or reset link: who it is for |
-| `POST` | `/api/auth/set-password` | Choose a password with an invitation or reset link, and sign in |
-| `GET` | `/api/users` | **Admin:** list users |
-| `POST` | `/api/users` | **Admin:** add a user with a role, job title and password |
-| `POST` | `/api/users/invite` | **Admin:** add a user without a password and email them an invitation |
-| `POST` | `/api/users/{id}/invite` | **Admin:** send a new invitation (the old link stops working) |
-| `PUT` | `/api/users/{id}` | **Admin:** change someone's role and job title (not your own role) |
-| `POST` | `/api/users/{id}/password` | **Admin:** set a new password for someone |
-| `DELETE` | `/api/users/{id}` | **Admin:** remove a user (not yourself) |
-| `GET` | `/api/status` | Whether the AI models are ready, and how many documents are ready |
-| `GET` | `/api/documents` | **Editor:** list documents and their processing status |
-| `POST` | `/api/documents` | **Editor:** upload files (multipart form: `files`, `visibility` = `Everyone`, `Managers` or `Person`, and `personId` for `Person`) |
-| `PUT` | `/api/documents/{id}/access` | **Editor:** change who can use a document: `{ visibility, personId }` |
-| `GET` | `/api/documents/people` | **Editor:** everyone with an account, to choose who a personal document is for |
-| `POST` | `/api/documents/{id}/retry` | **Editor:** process a failed document again |
-| `DELETE` | `/api/documents/{id}` | **Editor:** delete a document, its file and its vectors |
-| `GET` | `/api/documents/{id}/file` | **Editor:** open the original file |
-| `POST` | `/api/chat` | Ask a question, with `conversationId` to continue a chat or without it to start one. Streams Server-Sent Events: `conversation` (id and title), `sources`, then `token`s, then `done` (cited numbers) or `error`. The question and answer are saved |
-| `GET` | `/api/conversations` | The signed-in user's chats, newest first |
-| `GET` | `/api/conversations/{id}` | One of your chats, with its messages and sources |
-| `PUT` | `/api/conversations/{id}` | Rename one of your chats |
-| `DELETE` | `/api/conversations/{id}` | Delete one of your chats |
-
-The OpenAPI description is at `/openapi/v1.json`.
-
 ## Configuration
 
 Settings are in `src/InWiki.Api/appsettings.json`. Any of them can be overridden with environment variables, for example `InWiki__ChatModel=llama3.1`.
