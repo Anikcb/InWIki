@@ -150,6 +150,10 @@ Without a mail server InWiki still works: inviting someone shows a link to copy 
 
 The Qdrant dashboard at http://localhost:6333/dashboard shows the stored chunks.
 
+### Security note: Qdrant and Ollama stay on this computer
+
+Docker Compose publishes Qdrant (`6333`, `6334`) and Ollama (`11434`) on `127.0.0.1` only, so they can be reached from this computer but not from the network. This matters: Qdrant has no login and stores the text of every document, so if it were open to the network, anyone on it could read salary sheets and personal letters directly, skipping InWiki's sign-in and access rules. The web app reaches both over Docker's internal network. Only the app's own port (`8080`) is open to others. Don't change these ports to `0.0.0.0` or remove the `127.0.0.1:` prefix.
+
 ## API
 
 All routes except sign-in need a token in the `Authorization: Bearer …` header. **Editor** means editors and admins.
