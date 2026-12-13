@@ -1,46 +1,77 @@
 # InWiki
 
-**InWiki is an AI-powered internal wiki.** Upload your company's documents (handbooks, policies, salary letters), then ask questions in plain language. InWiki answers **only from those documents**, and each person gets answers only from the documents they are allowed to see.
-
-It uses **Retrieval-Augmented Generation (RAG)** and runs fully on your own machine with free, open AI models, so no company data is sent to an outside AI service.
-
-Built with **ASP.NET Core 10**, **Angular 22**, **Qdrant**, **Ollama**, **EF Core** and **Docker**.
+**An AI-powered internal wiki for companies.** Employees ask questions in plain language ("How many days of leave do I get?", "What is my salary?") and get answers **only from the company's own documents**, and only from the documents they are allowed to see. Everything runs locally, so no company data goes to an outside AI service.
 
 ![An Admin asks about annual leave. The answer cites source 1, and the side panel shows the handbook passage it came from.](screenshots/ask-admin.png)
 
-## What problem it solves
+## Tech stack
 
-In most companies the answers people need are buried in long documents: "How many days of leave do I get?", "Can I work from home?", "What is my salary?". People either search through PDFs or ask HR, and HR answers the same questions again and again.
+| Layer | Technology | What it does here |
+|---|---|---|
+| Frontend | **Angular 22**, TypeScript, signals | Chat, document upload and user management as a single-page app |
+| Backend | **ASP.NET Core 10** minimal API, **CQRS** | Every rule is enforced here; each feature is a small, testable command or query |
+| AI | **Ollama** running **llama3.2** + **nomic-embed-text**, **Microsoft.Extensions.AI** | Local language model writes answers; embedding model turns text into vectors |
+| Search | **Qdrant** vector database | Finds passages by meaning, filtered by who may see them |
+| Data | **EF Core** + **SQLite** | Users, roles, documents and saved chats, with migrations |
+| Auth | **JWT**, role-based policies (RBAC), Identity password hashing | Sign-in and three roles: Member, Editor, Admin |
+| Real-time | **Server-Sent Events** | Answers stream word by word |
+| Background | **BackgroundService** + **Channels** | Uploads are processed in a queue without blocking |
+| Other | **PdfPig** (PDF text), **MailKit** (email invites) | Page-aware PDF reading; invitation and reset emails |
+| DevOps | **Docker Compose** | One command starts the app, Qdrant and Ollama |
+| Testing | **xUnit** (130 tests), **Vitest** | Backend rules and frontend state |
 
-A general AI chatbot doesn't fix this. It doesn't know the company's rules, it can make answers up, and sending internal documents to an outside AI service is often not allowed. It also has no idea who is asking, so it can't keep a salary sheet away from the wrong person.
+## How RAG solves the core problem
 
-InWiki solves these problems:
+A normal chatbot doesn't know a company's rules, and when it doesn't know, it **makes answers up**. Fine-tuning a model on company documents is expensive and must be redone every time a document changes.
 
-| Problem | How InWiki solves it |
-|---|---|
-| Answers are hidden in long documents | Ask in plain language and get a short answer in seconds |
-| AI chatbots make things up | Answers come only from the uploaded documents. If they don't cover a question, InWiki says so instead of guessing |
-| You can't check where an answer came from | Every fact is numbered; Editors and Admins click the number to see the exact passage and open the file |
-| Company data must not leave the company | The AI models run locally with Ollama. Nothing is sent to an outside service |
-| Salaries and personal letters must stay private | Each document is for **everyone**, **Editors and Admins**, or **one person**. Searches only ever look at documents the asker may use |
-| Employees shouldn't see the documents behind answers | Members get the answer only: no sources, passages or file names |
-| Managing who can use it | Admins invite people by email and give each a role: Member, Editor or Admin |
+**Retrieval-Augmented Generation (RAG)** fixes this: the model is never asked to *remember* anything. It is given the right passages at question time and told to answer only from them.
+
+1. **Ingest:** each uploaded document is split into overlapping chunks (about 1,000 characters, never crossing a page). Each chunk is turned into a vector with `nomic-embed-text` and stored in Qdrant with its file, page and access label.
+2. **Retrieve:** the question is turned into a vector, and Qdrant returns the closest chunks the asker is allowed to use.
+3. **Generate:** `llama3.2` gets those chunks as numbered sources and must answer only from them, citing each fact as `[1]`, `[2]`. If nothing relevant is found, InWiki says so instead of guessing.
+
+```mermaid
+flowchart LR
+    subgraph Ingestion
+        U[Upload file] --> E[Extract text<br/>per page]
+        E --> C[Split into<br/>overlapping chunks]
+        C --> M[Embed with<br/>nomic-embed-text]
+        M --> Q[(Qdrant)]
+    end
+    subgraph Question
+        A[Question] --> QE[Embed question]
+        QE --> S[Vector search<br/>top 5 chunks]
+        Q --> S
+        S --> P[Prompt with<br/>numbered sources]
+        P --> L[llama3.2<br/>via Ollama]
+        L --> R[Streamed answer<br/>with citations]
+    end
+```
+
+Updating knowledge is just uploading a new file, and every answer can be traced back to its source.
+
+## Challenges I faced and how I solved them
+
+- **The model invented answers.** In early tests it even copied a sample answer from its own prompt. → I removed the example, added a minimum similarity score, and gave two fixed replies: one for off-topic questions, one for "not in the documents".
+- **Salary data could leak.** An employee could simply ask for a colleague's salary, and prompt instructions ("don't reveal salaries") can be talked around. → Each document is labelled **everyone**, **managers** or **one person**, and the filter runs **inside Qdrant**, so other people's passages never reach the model. Unlabelled passages match nothing, so it fails safe.
+- **Employees shouldn't see source documents.** → The API strips sources and `[n]` citations from Members' answers. Because the answer is streamed, a small filter holds back a half-written `[1` until it can tell whether it is a citation.
+- **Answers took several seconds.** → Answers stream token by token over Server-Sent Events, with "searching" and "writing" states, so the page responds instantly.
+- **Large uploads blocked requests.** → Uploads return at once and a background worker processes a queue. I later found one failing file could stop the whole worker, and a file deleted mid-processing left vectors behind. Now each file is isolated, and leftovers are cleaned up on startup.
+- **The vector database was open to the network.** Qdrant has no login, so anyone on the Wi-Fi could read every salary, bypassing all access rules. → Qdrant and Ollama now listen only on `127.0.0.1`; the app reaches them over Docker's internal network.
+- **One user could overload the shared local model.** → A per-user limit (10 questions a minute, one answer at a time) with a live countdown in the UI. The built-in rate limiter reported wrong wait times, so I wrote a small exact one, tested with a fake clock.
+- **Old sign-ins kept working after a role change.** → Each token carries a security stamp that is checked on every request; changing a role or password signs out old sessions.
+- **Chats disappeared when switching pages.** → Chats are saved on the server, and an app-wide Angular signal store keeps an answer streaming even while you look at another page.
 
 ## Screenshots
 
-**A Member (employee) asks.** Rahim gets his own salary from his personal salary letter, but no sources or file names. Asking for a colleague's salary finds nothing, because that document isn't his. Greetings get a friendly reply using his first name.
+| Employee (Member) view | Documents (Editors and Admins) |
+|---|---|
+| ![A Member gets their own salary without sources; a colleague's salary is not found.](screenshots/ask-member.png) | ![Documents marked Everyone, Editors and Admins, and Only Rahim Uddin.](screenshots/documents.png) |
+| Own salary answered, no sources; a colleague's salary is not found | Each file is for everyone, managers, or one person |
 
-![A Member's chat: a greeting, their own salary answered without sources, and a colleague's salary not found.](screenshots/ask-member.png)
+<p align="center"><img src="screenshots/users.png" alt="The Users page with roles and job titles." width="70%"><br><em>Users (Admins): invite people and set their role</em></p>
 
-**Documents (Editors and Admins).** First choose who can get answers from the files, then drop them in. Each document shows who can use it, and it can be changed at any time.
-
-![The Documents page: an upload area with a "who can use it" choice, and a table of documents marked Everyone, Editors and Admins, and Only Rahim Uddin.](screenshots/documents.png)
-
-**Users (Admins).** Invite people with a job title and a role. The role decides what they can do; the job title is only a label.
-
-![The Users page: a form to add a user with a role, and a list of people with their job titles and roles.](screenshots/users.png)
-
-> The screenshots use a made-up company, "Brightline Software", with made-up people and documents.
+> Screenshots use a made-up company with made-up people and documents.
 
 ## Features
 
@@ -69,133 +100,6 @@ InWiki solves these problems:
 - **Document management:** upload PDF, TXT and Markdown files, follow their processing status, retry failures and delete documents.
 - **Background ingestion:** uploads return immediately while a worker chunks and embeds them.
 - **One-command setup** with Docker Compose. The AI models download automatically on first start.
-
-## How it works
-
-```mermaid
-flowchart LR
-    subgraph Ingestion
-        U[Upload file] --> E[Extract text<br/>per page]
-        E --> C[Split into<br/>overlapping chunks]
-        C --> M[Embed with<br/>nomic-embed-text]
-        M --> Q[(Qdrant)]
-    end
-    subgraph Question
-        A[Question] --> QE[Embed question]
-        QE --> S[Vector search<br/>top 5 chunks]
-        Q --> S
-        S --> P[Prompt with<br/>numbered sources]
-        P --> L[llama3.2<br/>via Ollama]
-        L --> R[Streamed answer<br/>with citations]
-    end
-```
-
-1. **Ingestion:** text is extracted page by page (PdfPig for PDFs). It is split into chunks of about 1,000 characters with 200 characters of overlap. Chunks break between words and never cross a page, so every chunk can cite a page. Each chunk is embedded and stored in Qdrant with its file name and page number.
-2. **Retrieval:** the question is embedded with the same model, and Qdrant returns the most similar chunks above a minimum similarity score.
-3. **Generation:** the chunks go to the LLM as numbered sources, with instructions to answer only from them and cite each fact. The UI turns `[n]` into clickable buttons that open the source.
-
-## Tech stack, and why each part was chosen
-
-| Technology | The problem it solves in InWiki |
-|---|---|
-| **Angular 22** | A fast, single-page app for chatting, uploading and managing users |
-| **ASP.NET Core 10 Web API** | A secure, fast backend that streams answers and enforces every rule |
-| **CQRS** (in-house dispatcher) | Keeps each feature's rules in one small, testable place |
-| **Server-Sent Events** | Answers appear word by word instead of after a long wait |
-| **JWT, role policies, Identity password hashing** | Sign-in, and making sure each person can only do what their role allows |
-| **Ollama** with **llama3.2** and **nomic-embed-text** | Runs the AI models locally, so documents never leave the machine, at no cost |
-| **Microsoft.Extensions.AI** | Lets the AI provider be swapped without rewriting the app |
-| **Qdrant** | Finds the passages that match a question by meaning, filtered by who may see them |
-| **EF Core with SQLite** | Stores users, documents and chats in one file, with no database server to run |
-| **PdfPig** | Reads the text of PDFs page by page, so answers can cite the page |
-| **BackgroundService and Channels** | Processes uploads in the background, so the upload returns immediately |
-| **MailKit** | Sends invitation and password-reset emails through any company mail server |
-| **Docker Compose** | Starts the whole app, the vector database and the AI models with one command |
-| **xUnit and Vitest** | Automated tests for the backend and the frontend |
-
-### Frontend: Angular 22
-
-- **Problem:** people need a quick, app-like page to chat, see sources, upload files and manage users, without page reloads.
-- **How it's used:** standalone components, **signals** for state and zoneless change detection. Pages load lazily, so the sign-in page downloads only what it needs. A single `ChatStore` keeps open chats alive while you visit other pages, so a streaming answer isn't lost. Route guards hide pages a role can't use.
-- **Why:** Angular is a complete framework (routing, forms, HTTP and testing built in) with strong typing through TypeScript, which suits a business app with several roles and screens. Signals keep the streaming chat simple and fast.
-
-### Backend: ASP.NET Core 10 minimal API
-
-- **Problem:** something has to check every request, run the AI pipeline, stream answers and keep the data safe.
-- **How it's used:** minimal API endpoints grouped by area (auth, users, documents, chat), OpenAPI for documentation, and the built-in rate limiter on sign-in.
-- **Why:** it is fast, cross-platform and has security (authentication, authorization, rate limiting) built in. Every rule is enforced **here, not in the browser**. For example, sources are removed from a Member's answer by the API itself, so they can't be reached by calling the API directly.
-
-### CQRS with a small in-house dispatcher
-
-- **Problem:** as features grow, endpoints fill up with validation, database and business code that is hard to test.
-- **How it's used:** each action is a command (it changes something, like "upload document") or a query (it reads, like "list my chats"), with its own handler and validator in `InWiki.Application`. Handlers return a `Result` that endpoints turn into the right HTTP response. Logging and validation run around every handler.
-- **Why:** each rule lives in one small class that can be tested without a web server. It is written in-house (a few small files) instead of using MediatR, to keep dependencies and licensing simple.
-
-### Streaming answers: Server-Sent Events
-
-- **Problem:** a local AI model can take several seconds to write an answer, and staring at an empty screen feels broken.
-- **How it's used:** `POST /api/chat` streams events: the chat id, the sources, then each piece of text as it is written, then the cited numbers. The page shows "Searching your documents…", then the text as it arrives.
-- **Why:** SSE is plain HTTP and is built into ASP.NET Core 10. It is simpler than WebSockets, because the data only flows one way.
-
-### Sign-in and roles: JWT, policies and password hashing
-
-- **Problem:** only staff may use InWiki, and what they may do depends on their role.
-- **How it's used:** after sign-in the API issues a JWT that holds the person's id, name and role. Policies such as `ManageDocuments` and `ManageUsers` protect endpoints. Passwords are hashed with ASP.NET Core Identity's hasher. A per-user security stamp means that changing a password or role signs out old sessions. Invitations and reset links work once, expire, and are stored only as hashes.
-- **Why:** these are standard, well-tested building blocks, with no external identity service needed. Role-based access control (RBAC) maps directly to how companies work: employees, HR and IT.
-
-### The AI: Ollama, llama3.2 and nomic-embed-text
-
-- **Problem:** InWiki needs a language model to write answers and an embedding model to understand meaning, but company documents (salaries!) must not be sent to an outside AI service.
-- **How it's used:** Ollama runs both models locally. `nomic-embed-text` turns each passage and each question into a vector (a list of numbers that captures meaning). `llama3.2` writes the answer from the numbered passages it is given, under strict instructions to use only them and cite them.
-- **Why:** it is private (nothing leaves the machine), free, and needs no API key. The models are small enough to run on a laptop and download automatically on first start.
-
-### Microsoft.Extensions.AI
-
-- **Problem:** tying the code to one AI provider would make a later switch (to a bigger local model, or Azure OpenAI) a rewrite.
-- **How it's used:** the app talks only to the standard `IChatClient` and `IEmbeddingGenerator` interfaces. Ollama is plugged in behind them through OllamaSharp.
-- **Why:** it is Microsoft's standard AI abstraction for .NET, so changing provider is a configuration change, and tests can use fakes.
-
-### Vector database: Qdrant
-
-- **Problem:** a keyword search misses questions worded differently from the document ("time off" vs "annual leave"). It also can't search only the documents a person may see.
-- **How it's used:** every passage is stored with its vector and labels: file name, page, and **who can use it**. A question is turned into a vector and Qdrant returns the closest passages. A **filter runs inside Qdrant** (everyone, or managers for Editors and Admins, or this person only), so other people's passages never reach the AI model. Unlabelled passages match nothing, so a mistake fails safe.
-- **Why:** it is fast, open source, runs in one Docker container, and its payload filtering is exactly what document-level privacy needs. It is kept reachable only from this computer, because it has no login of its own.
-
-### Database: EF Core with SQLite
-
-- **Problem:** users, roles, documents, who can use them, and saved chats need to be stored reliably.
-- **How it's used:** EF Core maps the C# classes to tables and applies migrations on startup. SQLite keeps everything in one file in a Docker volume.
-- **Why:** there is no database server to install or manage, which is right for a self-hosted internal tool. Because EF Core is used, moving to SQL Server or PostgreSQL later is mostly a configuration change.
-
-### Reading documents: PdfPig
-
-- **Problem:** text has to be pulled out of PDFs to be searched, and answers should say which page they come from.
-- **How it's used:** text is extracted page by page, then split into overlapping chunks that never cross a page, so every chunk knows its page.
-- **Why:** it is pure .NET (no native tools to install) and open source.
-
-### Background processing: BackgroundService and Channels
-
-- **Problem:** turning a large document into vectors can take minutes, and an upload shouldn't wait that long.
-- **How it's used:** the upload saves the file and returns immediately. A background worker takes documents from a `Channel` queue one at a time, and the page shows Queued, Processing, Ready or Failed. On startup the worker picks up unfinished documents, relabels access, and removes passages of deleted documents. One failing document can't stop the others.
-- **Why:** both are built into .NET, so there is no separate job server or message queue to run.
-
-### Email: MailKit
-
-- **Problem:** people need invitations and password-reset links, and only they should know their password.
-- **How it's used:** emails are sent through any SMTP server (Microsoft 365, Google Workspace, Amazon SES, …) from a background queue. Without a mail server, the Admin gets the link to pass on instead.
-- **Why:** MailKit is the standard, recommended SMTP library for .NET.
-
-### Deployment: Docker and Docker Compose
-
-- **Problem:** the app needs the API, the web page, Qdrant and Ollama running together, set up the same way on every machine.
-- **How it's used:** a multi-stage `Dockerfile` builds the Angular app and the API into one small image, and the API serves the page. `docker-compose.yml` adds Qdrant and Ollama with volumes for data and models.
-- **Why:** `docker compose up` is all anyone needs to run it. Data survives restarts, and only the app's own port is open to the network.
-
-### Tests: xUnit and Vitest
-
-- **Problem:** rules like "a Member never sees someone else's salary" must keep working as the code changes.
-- **How it's used:** xUnit tests the backend handlers, access rules, prompt building and limits; Vitest tests the Angular store and services.
-- **Why:** they are the standard test tools for .NET and for modern Angular.
 
 ## Getting started
 
