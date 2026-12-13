@@ -41,6 +41,12 @@ public sealed class InWikiOptions
     public const string DefaultNotInDocumentsAnswer =
         "I couldn't find the answer to that in the HR documents. Please contact HR directly for help with this.";
 
+    /// <summary>
+    /// How many questions one person may ask a minute (greetings don't count), so nobody can flood
+    /// the AI model everyone shares. 0 turns the limit off. Each person also gets one answer at a time.
+    /// </summary>
+    public int ChatLimitPerMinute { get; set; } = 10;
+
     public long MaxUploadBytes { get; set; } = 20 * 1024 * 1024;
 
     /// <summary>

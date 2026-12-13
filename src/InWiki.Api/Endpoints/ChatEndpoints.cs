@@ -8,6 +8,7 @@ using InWiki.Application.Chat.Queries;
 using InWiki.Application.Messaging;
 using InWiki.Application.Status;
 using InWiki.Api.Services;
+using InWiki.Core.Chat;
 using InWiki.Core.Documents;
 using InWiki.Core.Users;
 
@@ -31,9 +32,25 @@ public static class ChatEndpoints
         // Saves the question, then streams the answer as Server-Sent Events:
         //   "conversation" once (the chat's id and title), "sources" once, many "token" events,
         //   then "done" (cited numbers) or "error". The answer is saved when the stream ends.
-        app.MapPost("/api/chat", async (ChatRequest request, ClaimsPrincipal principal, ISender sender, CancellationToken ct) =>
+        app.MapPost("/api/chat", async (
+            ChatRequest request, ClaimsPrincipal principal, ISender sender, ChatLimiter limiter, HttpContext http, CancellationToken ct) =>
         {
             var userId = principal.GetUserId();
+
+            // Checked before anything is saved, so a refused question doesn't end up in the chat.
+            var start = limiter.TryStart(userId, countsTowardLimit: !SmallTalk.IsSmallTalk(request.Question ?? ""));
+            if (!start.IsStarted)
+            {
+                if (start.RetryAfter is { } wait) http.Response.Headers.RetryAfter = ((int)wait.TotalSeconds).ToString();
+                return Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: "Too many questions",
+                    detail: start.RefusedMessage);
+            }
+
+            // Freed when the answer is saved, and in any case when the request ends, however it ends
+            // (an error, or the browser closing before the answer even started), so nobody stays locked out.
+            var slot = start.Slot!;
+            http.Response.RegisterForDispose(slot);
+
             var started = await sender.SendAsync(new StartChatTurnCommand(userId, request.ConversationId, request.Question ?? ""), ct);
             if (!started.IsSuccess) return started.Error!.ToProblem();
 
@@ -41,7 +58,7 @@ public static class ChatEndpoints
             var scope = new SearchScope(userId, principal.CanSeeSources());
             var ask = new AskQuestionQuery(request.Question!.Trim(), started.Value.History, scope,
                 principal.FindFirstValue(TokenService.NameClaim), principal.CanSeeSources());
-            return TypedResults.ServerSentEvents(AnswerAndSave(started.Value, ask, userId, sender, ct));
+            return TypedResults.ServerSentEvents(AnswerAndSave(started.Value, ask, userId, sender, slot, ct));
         })
         .WithTags("Chat")
         .RequireAuthorization();
@@ -63,7 +80,7 @@ public static class ChatEndpoints
     }
 
     private static async IAsyncEnumerable<SseItem<string>> AnswerAndSave(
-        ChatTurnStarted turn, AskQuestionQuery ask, Guid userId, ISender sender, [EnumeratorCancellation] CancellationToken ct)
+        ChatTurnStarted turn, AskQuestionQuery ask, Guid userId, ISender sender, IDisposable slot, [EnumeratorCancellation] CancellationToken ct)
     {
         yield return Event("conversation", new { id = turn.ConversationId, title = turn.Title });
 
@@ -90,7 +107,14 @@ public static class ChatEndpoints
         {
             // Runs even when the browser disconnects, so a stopped answer is kept with what it had.
             if (!finished) error ??= StoppedMessage;
-            await sender.SendAsync(new SaveAnswerCommand(userId, turn.ConversationId, text, sources, cited, error), CancellationToken.None);
+            try
+            {
+                await sender.SendAsync(new SaveAnswerCommand(userId, turn.ConversationId, text, sources, cited, error), CancellationToken.None);
+            }
+            finally
+            {
+                slot.Dispose(); // this person may ask again
+            }
         }
     }
 

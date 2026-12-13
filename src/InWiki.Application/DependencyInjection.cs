@@ -1,3 +1,4 @@
+using InWiki.Application.Chat;
 using InWiki.Application.Documents;
 using InWiki.Application.Email;
 using InWiki.Application.Messaging;
@@ -31,6 +32,7 @@ public static class DependencyInjection
         services.AddSingleton<AiStatus>();
         services.AddSingleton<EmailQueue>();
         services.AddSingleton<OneTimeLinks>();
+        services.AddSingleton<ChatLimiter>();
         services.AddTransient<Users.Commands.InvitationSender>();
 
         // Behaviors run in this order around every command and query: log, then validate.

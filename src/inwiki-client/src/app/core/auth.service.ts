@@ -117,7 +117,11 @@ export class AuthService {
 }
 
 /** The message from an API error (ProblemDetails "detail"), or a fallback. */
+/** An error whose message was written for the user (for example from the API's ProblemDetails). */
+export class UserFacingError extends Error {}
+
 export function errorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
+  if (error instanceof UserFacingError) return error.message;
   if (error instanceof HttpErrorResponse) {
     if (error.status === 0) return 'Can’t reach the InWiki API.';
     if (error.status === 429) return 'Too many attempts. Please wait a minute and try again.';

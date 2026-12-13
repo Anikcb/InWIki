@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { AuthService } from './auth.service';
+import { AuthService, UserFacingError } from './auth.service';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { ChatEvent, Conversation, ConversationSummary } from './models';
@@ -43,6 +43,10 @@ export class ChatService {
       throw new Error('Your sign-in has expired. Please sign in again.');
     }
     if (!response.ok || !response.body) {
+      // The API explains refusals (too many questions, a question that's too long) in ProblemDetails.
+      const problem = await response.json().catch(() => null);
+      const detail = typeof problem?.detail === 'string' ? problem.detail : null;
+      if (detail) throw new UserFacingError(detail);
       throw new Error(`Chat request failed with status ${response.status}`);
     }
 
