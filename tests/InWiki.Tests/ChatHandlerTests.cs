@@ -68,6 +68,21 @@ public sealed class ChatHandlerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Without_sources_a_saved_chat_shows_answers_only()
+    {
+        // For example, saved while the user was an Editor, then opened after they became a Member.
+        var id = await ChatAsync(ivy, "Sick days?", "Ten [1], or twelve after five years [1, 2].");
+
+        var chat = (await app.Sender().QueryAsync(new GetConversationQuery(ivy, id, ShowSources: false))).Value;
+
+        var answer = chat.Messages[1];
+        Assert.Equal("Ten, or twelve after five years.", answer.Text);
+        Assert.Empty(answer.Sources);
+        Assert.Empty(answer.Cited);
+        Assert.Equal("Sick days?", chat.Messages[0].Text);
+    }
+
+    [Fact]
     public async Task Follow_ups_get_the_earlier_messages_without_failed_answers()
     {
         var id = await ChatAsync(ivy, "Sick days?", "Ten [1].");

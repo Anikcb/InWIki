@@ -8,6 +8,7 @@ using InWiki.Application.Chat.Queries;
 using InWiki.Application.Messaging;
 using InWiki.Application.Status;
 using InWiki.Api.Services;
+using InWiki.Core.Users;
 
 namespace InWiki.Api.Endpoints;
 
@@ -35,8 +36,9 @@ public static class ChatEndpoints
             var started = await sender.SendAsync(new StartChatTurnCommand(userId, request.ConversationId, request.Question ?? ""), ct);
             if (!started.IsSuccess) return started.Error!.ToProblem();
 
-            var name = principal.FindFirstValue(TokenService.NameClaim);
-            return TypedResults.ServerSentEvents(AnswerAndSave(started.Value, request.Question!.Trim(), name, userId, sender, ct));
+            var ask = new AskQuestionQuery(request.Question!.Trim(), started.Value.History,
+                principal.FindFirstValue(TokenService.NameClaim), principal.CanSeeSources());
+            return TypedResults.ServerSentEvents(AnswerAndSave(started.Value, ask, userId, sender, ct));
         })
         .WithTags("Chat")
         .RequireAuthorization();
@@ -48,7 +50,7 @@ public static class ChatEndpoints
             sender.QueryAsync(new ListConversationsQuery(principal.GetUserId()), ct));
 
         conversations.MapGet("/{id:guid}", async (Guid id, ClaimsPrincipal principal, ISender sender, CancellationToken ct) =>
-            (await sender.QueryAsync(new GetConversationQuery(principal.GetUserId(), id), ct)).Match(Results.Ok));
+            (await sender.QueryAsync(new GetConversationQuery(principal.GetUserId(), id, principal.CanSeeSources()), ct)).Match(Results.Ok));
 
         conversations.MapPut("/{id:guid}", async (Guid id, RenameConversationRequest request, ClaimsPrincipal principal, ISender sender, CancellationToken ct) =>
             (await sender.SendAsync(new RenameConversationCommand(principal.GetUserId(), id, request.Title), ct)).Match(Results.Ok));
@@ -58,7 +60,7 @@ public static class ChatEndpoints
     }
 
     private static async IAsyncEnumerable<SseItem<string>> AnswerAndSave(
-        ChatTurnStarted turn, string question, string? userName, Guid userId, ISender sender, [EnumeratorCancellation] CancellationToken ct)
+        ChatTurnStarted turn, AskQuestionQuery ask, Guid userId, ISender sender, [EnumeratorCancellation] CancellationToken ct)
     {
         yield return Event("conversation", new { id = turn.ConversationId, title = turn.Title });
 
@@ -69,7 +71,7 @@ public static class ChatEndpoints
         var finished = false;
         try
         {
-            await foreach (var e in sender.StreamAsync(new AskQuestionQuery(question, turn.History, userName), ct).WithCancellation(ct))
+            await foreach (var e in sender.StreamAsync(ask, ct).WithCancellation(ct))
             {
                 switch (e.Data)
                 {
@@ -88,6 +90,13 @@ public static class ChatEndpoints
             await sender.SendAsync(new SaveAnswerCommand(userId, turn.ConversationId, text, sources, cited, error), CancellationToken.None);
         }
     }
+
+    /// <summary>
+    /// Only Editors and Admins see where answers come from (passages, file names, citations).
+    /// Members get the answer alone, because documents can hold things like everyone's salaries.
+    /// </summary>
+    private static bool CanSeeSources(this ClaimsPrincipal user) =>
+        Enum.TryParse<UserRole>(user.FindFirstValue(TokenService.RoleClaim), out var role) && UserRoles.CanManageDocuments(role);
 
     // Every payload is JSON, so text with line breaks survives the SSE format unchanged.
     private static SseItem<string> Event(string type, object data) =>

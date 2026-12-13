@@ -11,21 +11,32 @@ namespace InWiki.Core.Chat;
 /// </summary>
 public static partial class SmallTalk
 {
-    public const string AboutInWiki =
+    private const string AboutStart =
         """
         I'm InWiki, your company's knowledge assistant. I answer questions from the documents your team has uploaded, such as handbooks, policies and guides.
 
         - Ask in plain language, for example "How many sick days do we get?" or "How do I book a meeting room?"
-        - Every answer shows small numbers for its sources. Click one to see the exact passage, file and page.
+
+        """;
+
+    private const string AboutSources =
+        "- Every answer shows small numbers for its sources. Click one to see the exact passage, file and page.\n";
+
+    private const string AboutEnd =
+        """
         - Ask follow-up questions, like "and for part-time staff?"
         - If the documents don't cover something, I'll say so instead of guessing.
 
         Start a new chat for a new topic. Your chats are saved, and only you can see them.
         """;
 
+    /// <summary>What InWiki tells people about itself. Only people who see sources hear about them.</summary>
+    public static string AboutInWiki(bool showSources = true) => AboutStart + (showSources ? AboutSources : "") + AboutEnd;
+
     /// <summary>The reply for a small-talk message, or null if it is a real question.</summary>
     /// <param name="firstName">Used in greetings when known.</param>
-    public static string? Reply(string message, string? firstName = null)
+    /// <param name="showSources">Whether the asker sees sources (Editors and Admins).</param>
+    public static string? Reply(string message, string? firstName = null, bool showSources = true)
     {
         var text = Normalize(message);
         if (text.Length == 0 || text.Length > 80) return null;
@@ -50,7 +61,7 @@ public static partial class SmallTalk
                    " You can also ask me what I can do.";
         }
 
-        if (Is(AboutMe())) return hello is null ? AboutInWiki : $"{hello} {AboutInWiki}";
+        if (Is(AboutMe())) return hello is null ? AboutInWiki(showSources) : $"{hello} {AboutInWiki(showSources)}";
 
         if (greeting is not null) return null; // "hi, where do I park?": a real question after a greeting.
 

@@ -39,7 +39,15 @@ public class SmallTalkTests
     [InlineData("What can I ask?")]
     public void Questions_about_InWiki_explain_it(string message)
     {
-        Assert.Equal(SmallTalk.AboutInWiki, SmallTalk.Reply(message));
+        Assert.Equal(SmallTalk.AboutInWiki(), SmallTalk.Reply(message));
+    }
+
+    [Fact]
+    public void People_who_do_not_see_sources_are_not_told_about_them()
+    {
+        Assert.Contains("sources", SmallTalk.Reply("what can you do?", showSources: true));
+        Assert.DoesNotContain("sources", SmallTalk.Reply("what can you do?", showSources: false));
+        Assert.DoesNotContain("passage", SmallTalk.Reply("hi, who are you?", "Anik", showSources: false));
     }
 
     [Fact]
@@ -48,7 +56,7 @@ public class SmallTalkTests
         var reply = SmallTalk.Reply("Hi, what can you do?", "Anik");
 
         Assert.StartsWith("Hello, Anik!", reply);
-        Assert.Contains(SmallTalk.AboutInWiki, reply);
+        Assert.Contains(SmallTalk.AboutInWiki(), reply);
     }
 
     [Theory]

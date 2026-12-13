@@ -30,7 +30,11 @@ public sealed record ChatEvent(string Type, object Data)
 /// It is a query: it reads documents and changes nothing.
 /// </summary>
 /// <param name="UserName">The asker's name, used to greet them.</param>
-public sealed record AskQuestionQuery(string Question, IReadOnlyList<ChatTurn> History, string? UserName = null)
+/// <param name="ShowSources">
+/// False for Members: they get only the answer. No passages, file names or citation numbers are
+/// sent to them, so documents stay behind a wall even for someone calling the API directly.
+/// </param>
+public sealed record AskQuestionQuery(string Question, IReadOnlyList<ChatTurn> History, string? UserName = null, bool ShowSources = true)
     : IStreamQuery<ChatEvent>;
 
 internal sealed class AskQuestionHandler(RagChatService rag, ILogger<AskQuestionHandler> logger)
@@ -45,7 +49,7 @@ internal sealed class AskQuestionHandler(RagChatService rag, ILogger<AskQuestion
 
         // "Hi" or "what can you do?" isn't in the documents: answer it directly, without a search.
         var firstName = query.UserName?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-        if (SmallTalk.Reply(question, firstName) is { } reply)
+        if (SmallTalk.Reply(question, firstName, query.ShowSources) is { } reply)
         {
             yield return ChatEvent.Sources([]);
             yield return ChatEvent.Token(reply);
@@ -65,7 +69,8 @@ internal sealed class AskQuestionHandler(RagChatService rag, ILogger<AskQuestion
         }
 
         if (sources.Count == 0 && ct.IsCancellationRequested) yield break;
-        yield return ChatEvent.Sources(sources.Select(SourceResponse.From));
+        yield return ChatEvent.Sources(query.ShowSources ? sources.Select(SourceResponse.From) : []);
+        var filter = query.ShowSources ? null : new Citations.StreamFilter();
 
         // C# can't yield inside a try/catch, so move through the stream by hand to catch model errors.
         var answer = "";
@@ -89,7 +94,8 @@ internal sealed class AskQuestionHandler(RagChatService rag, ILogger<AskQuestion
                 }
 
                 answer += token;
-                yield return ChatEvent.Token(token);
+                var shown = filter is null ? token : filter.Push(token);
+                if (shown.Length > 0) yield return ChatEvent.Token(shown);
             }
         }
         finally
@@ -97,8 +103,9 @@ internal sealed class AskQuestionHandler(RagChatService rag, ILogger<AskQuestion
             await tokens.DisposeAsync();
         }
 
-        yield return failed
-            ? ChatEvent.Failed(FailedMessage)
-            : ChatEvent.Done(AnswerParser.CitedNumbers(answer, sources.Count));
+        if (filter?.Flush() is { Length: > 0 } rest) yield return ChatEvent.Token(rest);
+
+        if (failed) yield return ChatEvent.Failed(FailedMessage);
+        else yield return ChatEvent.Done(query.ShowSources ? AnswerParser.CitedNumbers(answer, sources.Count) : []);
     }
 }

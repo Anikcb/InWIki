@@ -9,7 +9,8 @@ Built with an **ASP.NET Core 10 Web API**, an **Angular 22** frontend, **Qdrant*
 ## Features
 
 - **Ask questions in plain language** and get short answers with numbered citations like `[1]`.
-- **Source viewer:** click a citation to see the exact passage, the file and page. Editors and admins can also open the original document.
+- **Source viewer (Editors and Admins):** click a citation to see the exact passage, the file and page, and open the original document. This lets the people who manage documents check the answers.
+- **A wall around documents for Members:** Members get the answer only, with no citations, passages or file names. The API itself leaves these out for Members (in the live answer and in saved chats), so they can't be reached by calling it directly either. Note that the answer text still comes from the documents, so don't upload anything Members must never learn, such as salaries.
 - **No guessing:** if nothing relevant is found, InWiki says so instead of making up an answer.
 - **Small talk:** greetings ("hi", "good morning"), thanks, goodbyes and questions like "what can you do?" get a friendly reply that uses the person's first name, instantly and without a search. "Hi, where do I park?" is still answered from the documents.
 - **Follow-up questions:** the conversation history is used, so "and for part-time staff?" works.
@@ -19,7 +20,7 @@ Built with an **ASP.NET Core 10 Web API**, an **Angular 22** frontend, **Qdrant*
 
   | Role | Can do |
   |---|---|
-  | **Member** | Ask questions. Sees the cited passages, but not the Documents page or whole files |
+  | **Member** | Ask questions and get answers only: no citations, passages, file names, Documents page or files |
   | **Editor** | Also upload and manage documents (for example HR or team leads) |
   | **Admin** | Also add people, set roles and job titles, and reset passwords (for example IT) |
 
