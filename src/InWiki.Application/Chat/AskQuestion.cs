@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using InWiki.Application.Messaging;
 using InWiki.Core.Chat;
+using InWiki.Core.Documents;
 using Microsoft.Extensions.Logging;
 
 namespace InWiki.Application.Chat;
@@ -29,12 +30,14 @@ public sealed record ChatEvent(string Type, object Data)
 /// the model write an answer from them. Greetings and "what can you do?" get a fixed reply instead.
 /// It is a query: it reads documents and changes nothing.
 /// </summary>
+/// <param name="Scope">Which documents the asker may get answers from, from their sign-in.</param>
 /// <param name="UserName">The asker's name, used to greet them.</param>
 /// <param name="ShowSources">
 /// False for Members: they get only the answer. No passages, file names or citation numbers are
 /// sent to them, so documents stay behind a wall even for someone calling the API directly.
 /// </param>
-public sealed record AskQuestionQuery(string Question, IReadOnlyList<ChatTurn> History, string? UserName = null, bool ShowSources = true)
+public sealed record AskQuestionQuery(
+    string Question, IReadOnlyList<ChatTurn> History, SearchScope Scope, string? UserName = null, bool ShowSources = true)
     : IStreamQuery<ChatEvent>;
 
 internal sealed class AskQuestionHandler(RagChatService rag, ILogger<AskQuestionHandler> logger)
@@ -60,7 +63,7 @@ internal sealed class AskQuestionHandler(RagChatService rag, ILogger<AskQuestion
         IReadOnlyList<Source> sources;
         try
         {
-            sources = await rag.FindSourcesAsync(question, query.History, ct);
+            sources = await rag.FindSourcesAsync(question, query.History, query.Scope, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -33,7 +33,18 @@ public sealed class IngestionService(
             var pages = await TextExtractor.ExtractAsync(storage.GetPath(document.StoredFileName), ct);
             var chunks = TextChunker.Chunk(pages, options.Value.ChunkSize, options.Value.ChunkOverlap);
             var vectors = await embeddings.EmbedDocumentsAsync(chunks.Select(c => c.Text).ToList(), ct);
-            await vectorStore.UpsertAsync(document.Id, document.FileName, chunks, vectors, ct);
+            await vectorStore.UpsertAsync(document.Id, document.FileName, DocumentAccess.Of(document), chunks, vectors, ct);
+
+            // Who can use the document may have changed while it was being read: label the passages
+            // with what is saved now. (A change made after this updates the passages itself.)
+            var current = await db.Documents.AsNoTracking()
+                .Where(d => d.Id == document.Id)
+                .Select(d => new DocumentAccess(d.Visibility, d.PersonId))
+                .FirstOrDefaultAsync(ct);
+            if (current is not null && current != DocumentAccess.Of(document))
+            {
+                await vectorStore.SetAccessAsync(document.Id, current, ct);
+            }
 
             document.Status = DocumentStatus.Ready;
             document.ChunkCount = chunks.Count;

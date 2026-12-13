@@ -8,6 +8,7 @@ using InWiki.Application.Chat.Queries;
 using InWiki.Application.Messaging;
 using InWiki.Application.Status;
 using InWiki.Api.Services;
+using InWiki.Core.Documents;
 using InWiki.Core.Users;
 
 namespace InWiki.Api.Endpoints;
@@ -36,7 +37,9 @@ public static class ChatEndpoints
             var started = await sender.SendAsync(new StartChatTurnCommand(userId, request.ConversationId, request.Question ?? ""), ct);
             if (!started.IsSuccess) return started.Error!.ToProblem();
 
-            var ask = new AskQuestionQuery(request.Question!.Trim(), started.Value.History,
+            // Which documents this person may get answers from comes from their sign-in, never from the question.
+            var scope = new SearchScope(userId, principal.CanSeeSources());
+            var ask = new AskQuestionQuery(request.Question!.Trim(), started.Value.History, scope,
                 principal.FindFirstValue(TokenService.NameClaim), principal.CanSeeSources());
             return TypedResults.ServerSentEvents(AnswerAndSave(started.Value, ask, userId, sender, ct));
         })

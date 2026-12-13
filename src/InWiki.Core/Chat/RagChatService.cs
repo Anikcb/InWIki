@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using InWiki.Core.Documents;
 using InWiki.Core.Retrieval;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
@@ -13,11 +14,11 @@ public sealed class RagChatService(
     IOptions<InWikiOptions> options)
 {
     public async Task<IReadOnlyList<Source>> FindSourcesAsync(
-        string question, IReadOnlyList<ChatTurn> history, CancellationToken ct)
+        string question, IReadOnlyList<ChatTurn> history, SearchScope scope, CancellationToken ct)
     {
         var query = PromptBuilder.BuildSearchQuery(question, history);
         var vector = await embeddings.EmbedQueryAsync(query, ct);
-        var chunks = await vectorStore.SearchAsync(vector, options.Value.TopK, options.Value.MinScore, ct);
+        var chunks = await vectorStore.SearchAsync(vector, options.Value.TopK, options.Value.MinScore, scope, ct);
         return chunks.Select((chunk, i) => new Source(i + 1, chunk)).ToList();
     }
 

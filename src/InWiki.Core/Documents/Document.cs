@@ -1,3 +1,5 @@
+using InWiki.Core.Users;
+
 namespace InWiki.Core.Documents;
 
 public enum DocumentStatus
@@ -21,4 +23,14 @@ public sealed class Document
     public string? Error { get; set; }
     public DateTime UploadedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ProcessedAt { get; set; }
+
+    /// <summary>Who can get answers from it. Existing documents are for everyone.</summary>
+    public DocumentVisibility Visibility { get; set; } = DocumentVisibility.Everyone;
+
+    /// <summary>
+    /// The one person a <see cref="DocumentVisibility.Person"/> document is for. Cleared if their account
+    /// is removed, which leaves the document for nobody's questions (Editors and Admins still see it listed).
+    /// </summary>
+    public Guid? PersonId { get; set; }
+    public User? Person { get; set; }
 }

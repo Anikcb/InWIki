@@ -1,5 +1,16 @@
 export type DocumentStatus = 'Queued' | 'Processing' | 'Ready' | 'Failed';
 
+/**
+ * Who can get answers from a document: everyone, Editors and Admins only ("Managers"),
+ * or one person (their contract, their salary letter).
+ */
+export type Visibility = 'Everyone' | 'Managers' | 'Person';
+
+export interface DocumentAccess {
+  visibility: Visibility;
+  personId: string | null;
+}
+
 export interface InWikiDocument {
   id: string;
   fileName: string;
@@ -8,6 +19,18 @@ export interface InWikiDocument {
   sizeBytes: number;
   error: string | null;
   uploadedAt: string;
+  visibility: Visibility;
+  personId: string | null;
+  /** Null for a personal document whose person's account was removed. */
+  personName: string | null;
+}
+
+/** Someone a personal document can be for. */
+export interface Person {
+  id: string;
+  name: string;
+  email: string;
+  jobTitle: string | null;
 }
 
 export interface UploadResult {

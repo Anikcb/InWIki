@@ -47,6 +47,7 @@ builder.Services.AddSingleton(_ => new QdrantClient(settings.QdrantHost, setting
 builder.Services.AddSingleton<DocumentStorage>();
 builder.Services.AddSingleton<EmbeddingService>();
 builder.Services.AddSingleton<QdrantVectorStore>();
+builder.Services.AddSingleton<IDocumentAccessIndex>(sp => sp.GetRequiredService<QdrantVectorStore>());
 builder.Services.AddSingleton<IngestionService>();
 builder.Services.AddSingleton<RagChatService>();
 

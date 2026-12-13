@@ -15,7 +15,9 @@ internal sealed class ListDocumentsHandler(IDbContextFactory<InWikiDbContext> db
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         return await db.Documents
             .OrderByDescending(d => d.UploadedAt)
-            .Select(d => DocumentResponse.Create(d.Id, d.FileName, d.Status, d.ChunkCount, d.SizeBytes, d.Error, d.UploadedAt))
+            .Select(d => DocumentResponse.Create(
+                d.Id, d.FileName, d.Status, d.ChunkCount, d.SizeBytes, d.Error, d.UploadedAt,
+                d.Visibility, d.PersonId, d.Person == null ? null : d.Person.Name))
             .ToListAsync(ct);
     }
 }

@@ -1,3 +1,4 @@
+using InWiki.Core.Documents;
 using InWiki.Core.Ingestion;
 using Microsoft.Extensions.Options;
 using Qdrant.Client;
@@ -15,9 +16,22 @@ public sealed record RetrievedChunk(
     string Text,
     float Score);
 
-/// <summary>Stores chunk vectors in Qdrant and searches them.</summary>
-public sealed class QdrantVectorStore(QdrantClient client, IOptions<InWikiOptions> options)
+/// <summary>Changes who can use a document's passages in search.</summary>
+public interface IDocumentAccessIndex
 {
+    Task SetAccessAsync(Guid documentId, DocumentAccess access, CancellationToken ct);
+}
+
+/// <summary>
+/// Stores chunk vectors in Qdrant and searches them. Every passage carries who may use it
+/// (<see cref="VisibilityKey"/>, <see cref="PersonKey"/>), and every search is filtered by the asker,
+/// so passages they may not see never reach the model.
+/// </summary>
+public sealed class QdrantVectorStore(QdrantClient client, IOptions<InWikiOptions> options) : IDocumentAccessIndex
+{
+    public const string VisibilityKey = "visibility";
+    public const string PersonKey = "personId";
+
     private readonly string _collection = options.Value.CollectionName;
     private readonly SemaphoreSlim _createLock = new(1, 1);
     private bool _collectionReady;
@@ -25,6 +39,7 @@ public sealed class QdrantVectorStore(QdrantClient client, IOptions<InWikiOption
     public async Task UpsertAsync(
         Guid documentId,
         string fileName,
+        DocumentAccess access,
         IReadOnlyList<TextChunk> chunks,
         IReadOnlyList<ReadOnlyMemory<float>> vectors,
         CancellationToken ct)
@@ -48,6 +63,10 @@ public sealed class QdrantVectorStore(QdrantClient client, IOptions<InWikiOption
                     ["text"] = chunk.Text,
                 },
             };
+            foreach (var (key, value) in AccessPayload(access))
+            {
+                point.Payload[key] = value;
+            }
             if (chunk.Page is int page)
             {
                 point.Payload["page"] = page;
@@ -60,7 +79,7 @@ public sealed class QdrantVectorStore(QdrantClient client, IOptions<InWikiOption
     }
 
     public async Task<IReadOnlyList<RetrievedChunk>> SearchAsync(
-        ReadOnlyMemory<float> vector, int limit, float minScore, CancellationToken ct)
+        ReadOnlyMemory<float> vector, int limit, float minScore, SearchScope scope, CancellationToken ct)
     {
         if (!await client.CollectionExistsAsync(_collection, ct))
         {
@@ -70,6 +89,7 @@ public sealed class QdrantVectorStore(QdrantClient client, IOptions<InWikiOption
         var results = await client.QueryAsync(
             _collection,
             query: vector.ToArray(),
+            filter: FilterFor(scope),
             limit: (ulong)limit,
             scoreThreshold: minScore,
             payloadSelector: true,
@@ -92,6 +112,61 @@ public sealed class QdrantVectorStore(QdrantClient client, IOptions<InWikiOption
         }
     }
 
+    public async Task SetAccessAsync(Guid documentId, DocumentAccess access, CancellationToken ct)
+    {
+        if (!await client.CollectionExistsAsync(_collection, ct)) return;
+        await client.SetPayloadAsync(
+            _collection,
+            AccessPayload(access),
+            filter: MatchKeyword("documentId", documentId.ToString()),
+            wait: true,
+            cancellationToken: ct);
+    }
+
+    /// <summary>Adds the search indexes for the access fields to a collection made before they existed.</summary>
+    public async Task EnsureAccessIndexesAsync(CancellationToken ct)
+    {
+        if (!await client.CollectionExistsAsync(_collection, ct)) return;
+        await client.CreatePayloadIndexAsync(_collection, VisibilityKey, PayloadSchemaType.Keyword, cancellationToken: ct);
+        await client.CreatePayloadIndexAsync(_collection, PersonKey, PayloadSchemaType.Keyword, cancellationToken: ct);
+    }
+
+    /// <summary>
+    /// The passages one asker may use. A passage without access fields (from before they existed)
+    /// matches nothing, so a gap fails closed: hidden, never shown to the wrong person.
+    /// </summary>
+    public static Filter FilterFor(SearchScope scope)
+    {
+        var filter = new Filter();
+        filter.Should.Add(MatchKeyword(VisibilityKey, VisibilityValue(DocumentVisibility.Everyone)));
+        if (scope.IncludeManagerDocuments)
+        {
+            filter.Should.Add(MatchKeyword(VisibilityKey, VisibilityValue(DocumentVisibility.Managers)));
+        }
+
+        filter.Should.Add(new Condition
+        {
+            Filter = new Filter
+            {
+                Must =
+                {
+                    MatchKeyword(VisibilityKey, VisibilityValue(DocumentVisibility.Person)),
+                    MatchKeyword(PersonKey, scope.UserId.ToString()),
+                },
+            },
+        });
+        return filter;
+    }
+
+    public static Dictionary<string, Value> AccessPayload(DocumentAccess access) => new()
+    {
+        [VisibilityKey] = VisibilityValue(access.Visibility),
+        // Only a personal document names a person; the others name nobody.
+        [PersonKey] = access.Visibility == DocumentVisibility.Person ? access.PersonId?.ToString() ?? "" : "",
+    };
+
+    private static string VisibilityValue(DocumentVisibility visibility) => visibility.ToString().ToLowerInvariant();
+
     private async Task EnsureCollectionAsync(ulong dimensions, CancellationToken ct)
     {
         if (_collectionReady) return;
@@ -106,6 +181,10 @@ public sealed class QdrantVectorStore(QdrantClient client, IOptions<InWikiOption
                     cancellationToken: ct);
                 await client.CreatePayloadIndexAsync(
                     _collection, "documentId", PayloadSchemaType.Keyword, cancellationToken: ct);
+                await client.CreatePayloadIndexAsync(
+                    _collection, VisibilityKey, PayloadSchemaType.Keyword, cancellationToken: ct);
+                await client.CreatePayloadIndexAsync(
+                    _collection, PersonKey, PayloadSchemaType.Keyword, cancellationToken: ct);
             }
 
             _collectionReady = true;

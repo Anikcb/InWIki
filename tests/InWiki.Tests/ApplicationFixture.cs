@@ -4,6 +4,7 @@ using InWiki.Application.Messaging;
 using InWiki.Application.Users;
 using InWiki.Core;
 using InWiki.Core.Documents;
+using InWiki.Core.Retrieval;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -29,6 +30,8 @@ public sealed class ApplicationFixture : IAsyncDisposable
         services.AddDbContextFactory<InWikiDbContext>(o => o.UseSqlite($"Data Source={Path.Combine(DataPath, "test.db")};Pooling=False"));
         services.AddSingleton(new SetupCodeService(options, DataPath, NullLogger<SetupCodeService>.Instance));
         services.AddSingleton<IEmailSender>(Email);
+        services.AddSingleton<DocumentStorage>();
+        services.AddSingleton<IDocumentAccessIndex>(AccessIndex);
         services.AddApplication();
         Services = services;
         provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
@@ -41,6 +44,9 @@ public sealed class ApplicationFixture : IAsyncDisposable
 
     /// <summary>Records emails instead of sending them. Set IsConfigured to false to test without email.</summary>
     public FakeEmailSender Email { get; } = new();
+
+    /// <summary>Records access labels instead of writing them to Qdrant.</summary>
+    public FakeAccessIndex AccessIndex { get; } = new();
     public IServiceCollection Services { get; }
 
     /// <summary>A sender in its own scope, like one HTTP request.</summary>
@@ -65,6 +71,19 @@ public sealed class FakeEmailSender : IEmailSender
     {
         if (Fail) throw new InvalidOperationException("Mail server said no.");
         Sent.Add(message);
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class FakeAccessIndex : IDocumentAccessIndex
+{
+    public bool Fail { get; set; }
+    public Dictionary<Guid, DocumentAccess> Labels { get; } = [];
+
+    public Task SetAccessAsync(Guid documentId, DocumentAccess access, CancellationToken ct)
+    {
+        if (Fail) throw new InvalidOperationException("Qdrant is down.");
+        Labels[documentId] = access;
         return Task.CompletedTask;
     }
 }

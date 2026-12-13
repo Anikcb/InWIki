@@ -6,11 +6,18 @@
 
   <app-status-banner />
 
-  <label class="upload" [class.busy]="uploading()">
+  <section class="upload-access" aria-labelledby="upload-access-title">
+    <label id="upload-access-title" class="field-label" for="upload-access">1. Who can get answers from these files?</label>
+    <app-access-picker selectId="upload-access" [people]="people()"
+                       [(visibility)]="uploadVisibility" [(personId)]="uploadPersonId" />
+  </section>
+
+  <label class="upload" [class.busy]="uploading()" [class.disabled]="!uploadReady()"
+         [title]="uploadReady() ? '' : 'First choose who can get answers from these files'">
     <input #fileInput type="file" multiple accept=".pdf,.txt,.md" class="visually-hidden"
-           [disabled]="uploading()" (change)="upload(fileInput)" />
+           [disabled]="uploading() || !uploadReady()" (change)="upload(fileInput)" />
     <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M6 10l6-6 6 6"></path><path d="M4 20h16"></path></svg>
-    <span class="upload-title">{{ uploading() ? 'Uploading…' : 'Choose files to upload' }}</span>
+    <span class="upload-title">{{ uploading() ? 'Uploading…' : uploadReady() ? '2. Choose files to upload' : '2. Choose files (after step 1)' }}</span>
     <span class="muted">PDF, TXT or MD · they're processed in the background</span>
   </label>
 
@@ -25,7 +32,7 @@
       <table>
         <thead>
           <tr>
-            <th>Name</th><th>Status</th><th>Chunks</th><th>Size</th><th>Uploaded</th>
+            <th>Name</th><th>Who can use it</th><th>Status</th><th>Chunks</th><th>Size</th><th>Uploaded</th>
             <th><span class="visually-hidden">Actions</span></th>
           </tr>
         </thead>
@@ -33,6 +40,24 @@
           @for (doc of documents(); track doc.id) {
             <tr>
               <td><button type="button" class="link-button" (click)="open(doc)">{{ doc.fileName }}</button></td>
+              <td class="access-cell">
+                @if (editing()?.id === doc.id) {
+                  <app-access-picker [selectId]="'access-' + doc.id" [people]="people()" [showHint]="false"
+                                     [label]="'Who can get answers from ' + doc.fileName"
+                                     [visibility]="editing()!.visibility" (visibilityChange)="setEditVisibility($event)"
+                                     [personId]="editing()!.personId" (personIdChange)="setEditPerson($event)" />
+                  <div class="access-actions">
+                    <button type="button" class="primary small" [disabled]="!editReady() || saving()" (click)="saveAccess()">
+                      {{ saving() ? 'Saving…' : 'Save' }}
+                    </button>
+                    <button type="button" class="secondary small" [disabled]="saving()" (click)="editing.set(null)">Cancel</button>
+                  </div>
+                } @else {
+                  <span class="access" [class]="doc.visibility.toLowerCase()">{{ describeAccess(doc.visibility, doc.personName) }}</span>
+                  <button type="button" class="link-button change-access" [attr.aria-label]="'Change who can use ' + doc.fileName"
+                          (click)="startEditing(doc)">Change</button>
+                }
+              </td>
               <td>
                 <span class="status" [class]="doc.status.toLowerCase()">{{ doc.status }}</span>
                 @if (doc.error) {

@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { AiStatus, Invitation, InWikiDocument, UploadResult, User, UserRole } from './models';
+import { AiStatus, DocumentAccess, InWikiDocument, Invitation, Person, UploadResult, User, UserRole } from './models';
 
 /** Calls the InWiki Web API. In development /api is proxied to the .NET app (proxy.conf.json). */
 @Injectable({ providedIn: 'root' })
@@ -16,10 +16,20 @@ export class ApiService {
     return firstValueFrom(this.http.get<InWikiDocument[]>('/api/documents'));
   }
 
-  uploadDocuments(files: File[]): Promise<UploadResult> {
+  uploadDocuments(files: File[], access: DocumentAccess): Promise<UploadResult> {
     const form = new FormData();
     files.forEach((file) => form.append('files', file, file.name));
+    form.append('visibility', access.visibility);
+    if (access.personId) form.append('personId', access.personId);
     return firstValueFrom(this.http.post<UploadResult>('/api/documents', form));
+  }
+
+  changeDocumentAccess(id: string, access: DocumentAccess): Promise<void> {
+    return firstValueFrom(this.http.put<void>(`/api/documents/${id}/access`, access));
+  }
+
+  getPeople(): Promise<Person[]> {
+    return firstValueFrom(this.http.get<Person[]>('/api/documents/people'));
   }
 
   retryDocument(id: string): Promise<void> {
