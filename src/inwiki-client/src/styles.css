@@ -91,7 +91,7 @@ h1, h2, p { margin: 0; }
   display: none; gap: 2px; background: inherit; border-radius: 8px;
 }
 .chat-list li:hover .chat-actions, .chat-list li:focus-within .chat-actions { display: flex; }
-.icon-button.small { width: 28px; height: 28px; }
+.icon-button.small { width: 28px; height: 28px; padding: 0; } /* no text padding: it would squeeze the icon */
 
 /* Chat column */
 .chat {
@@ -211,7 +211,9 @@ app-status-banner { display: contents; }
 .icon-button {
   width: 36px; height: 36px; border: 1px solid var(--border-strong); background: var(--surface);
   border-radius: 8px; color: var(--text-2); display: flex; align-items: center; justify-content: center;
+  padding: 0;
 }
+.icon-button svg { flex-shrink: 0; }
 .excerpt {
   margin: 0; background: var(--bg); border: 1px solid var(--border); border-left: none;
   border-radius: 12px; padding: 16px; font-size: 14px; line-height: 23px; color: var(--text-2);
